@@ -14,7 +14,8 @@ build_app() {
 }
 if [[ "${1:-}" != simulator ]]; then
 mkdir "$staging/Payload"
-build_app iphoneos "$staging/Payload"
+build_app iphoneos "$staging/products"
+cp -R "$staging/products/PHANTOM.app" "$staging/Payload/"
 app="$staging/Payload/PHANTOM.app"
 plutil -lint "$app/Info.plist" "$app/PrivacyInfo.xcprivacy"
 test -f "$app/Assets.car"

@@ -18,6 +18,11 @@ def integrate(app):
     if app: buttons+='<button id="iphoneImport">Импорт</button>'
     html=once(html,anchor,anchor+buttons)
     if app:
+        # Web-only icons and manifest duplicate the native app icon. Keep them on Pages.
+        html,n=re.subn(r'<link rel="(?:apple-touch-icon|icon)"[^>]+>', '', html)
+        assert n==2
+        manifest=html.index(' const m={"name":"PHANTOM 5.6.22"')
+        html=html[:manifest]+html[html.index('})();</script>',manifest):]
         k="const SAVEKEY='world-requiem-2d-v1';"
         html=once(html,k,k+'\n'+(ios/'save.js').read_text('utf-8')+'\n')
         html=once(html,'if(settings.vibration&&navigator.vibrate)try{navigator.vibrate(n)}catch{}',"if(settings.vibration&&n>0)postNative('haptic')")

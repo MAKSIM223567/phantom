@@ -63,7 +63,7 @@ PY
     rm -f "$data/boot.ok"
     xcrun simctl launch "$id" "$bundle" --smoke "$@"
     for i in {1..75}; do [[ -s "$data/boot.ok" ]] && break; sleep 1; done
-    test "$(cat "$data/boot.ok")" = "$expected-930"
+    test "$(cat "$data/boot.ok")" = "$expected-954"
     python3 - "$data" <<'PY'
 import json,sys,pathlib
 p=pathlib.Path(sys.argv[1])
@@ -72,7 +72,7 @@ k="world-requiem-2d-v1"
 assert len(profile)==7 and json.loads(profile[k])['coins']==8642 and json.loads(profile[k])['run']['wave']==8
 assert all(json.loads(profile[k+'-slot-'+str(i)])['save']['coins']==8642 for i in range(1,6))
 PY
-    echo "PASS iPhone 14 $runtime boot $expected / 930 NPCs / profile / 5 slots / 50 arenas / 5 atlas tabs"
+    echo "PASS iPhone 14 $runtime boot $expected / 954 NPCs / profile / 5 slots / 51 arenas / 5 atlas tabs"
   }
   launch_test bundle
   for i in {1..115}; do [[ -s "$data/staged.ok" ]] && break; sleep 1; done

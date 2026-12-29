@@ -13,6 +13,8 @@ build_app() {
     CONFIGURATION_BUILD_DIR="$output" OBJROOT="$staging/objects-$sdk" SYMROOT="$staging/products-$sdk" build
 }
 if [[ "${1:-}" != simulator ]]; then
+{ echo 'import Foundation'; cat ios/Updater.swift ios/verify.swift; } > "$staging/check.swift"
+xcrun --sdk macosx swift "$staging/check.swift"
 mkdir "$staging/Payload"
 build_app iphoneos "$staging/products"
 cp -R "$staging/products/PHANTOM.app" "$staging/Payload/"

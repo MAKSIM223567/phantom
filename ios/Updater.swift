@@ -19,7 +19,7 @@ private struct Pack: Codable, Equatable {
     }
     func validate(_ data: Data) -> Bool {
         guard legal, data.count == bytes,
-              String(decoding:data.prefix(4096),as:UTF8.self).contains("<meta name=\"phantom-game\" content=\"1/\(build)/\(version)\">"),
+              data.prefix(1024*1024).range(of:Data("<meta name=\"phantom-game\" content=\"1/\(build)/\(version)\">".utf8)) != nil,
               data.suffix(7) == Data("</html>".utf8) else { return false }
         let hash = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
         return hash == sha256
@@ -80,7 +80,7 @@ private final class Updater {
     let embedded:Int
     let version:String
     private var stateURL:URL { root.appendingPathComponent("channel.json") }
-    private var builtIn:URL { Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"Game")! }
+    private var builtIn:URL { Bundle.main.bundleURL.appendingPathComponent("Game/index.html") }
     private(set) var runningPack:Pack?
     var display:String { runningPack?.version ?? version }
     var info:[String:Any] {
@@ -173,12 +173,14 @@ private final class Updater {
         note=s; busy=checking; changed?()
     }
     private var floor:Int { max(embedded,state.highest,state.active?.build ?? 0,state.pending?.build ?? 0) }
-    func stage(_ p:Pack,_ data:Data) throws {
-        guard p.build>floor, p.validate(data) else { throw PatchError.badPackage }
-        let target=path(p)
+    static func prepare(_ p:Pack,_ data:Data,at target:URL) throws {
+        guard p.validate(data) else { throw PatchError.badPackage }
         try FileManager.default.createDirectory(at:target.deletingLastPathComponent(),withIntermediateDirectories:true)
         try data.write(to:target,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-        guard good(p) != nil else { throw PatchError.disk }
+        guard p.validate(try Data(contentsOf:target,options:.mappedIfSafe)) else { throw PatchError.disk }
+    }
+    func enqueue(_ p:Pack) throws {
+        guard p.legal,p.build>floor else {throw PatchError.stale}
         var next=state
         next.pending=p
         next.highest=p.build
@@ -201,12 +203,22 @@ private final class Updater {
                 }
                 if !manual && !self.state.automatic { self.report("Автообновления выключены");return }
                 self.report("Загрузка \(p.version) · \((p.bytes+999999)/1000000) МБ",checking:true)
+                let target=self.path(p)
                 Fetch(limit:p.bytes) { bytes in
+                    // URLSession runs this on its serial background delegate queue.
+                    guard let bytes=bytes else {
+                        DispatchQueue.main.async {self.report("Загрузка прервана. Игра доступна офлайн.")}
+                        return
+                    }
+                    do {try Updater.prepare(p,bytes,at:target)}
+                    catch {
+                        DispatchQueue.main.async {self.report("Пакет не прошёл проверку или не хватило места.")}
+                        return
+                    }
                     DispatchQueue.main.async {
-                        guard let bytes=bytes else {self.report("Загрузка прервана. Игра доступна офлайн.");return}
-                        if !manual && !self.state.automatic {self.report("Автообновления выключены");return}
+                        if !manual && !self.state.automatic {self.trim(); self.report("Автообновления выключены");return}
                         do {
-                            try self.stage(p,bytes)
+                            try self.enqueue(p)
                             self.report("Обновление готово.")
                         } catch { self.report("Не удалось проверить или записать пакет. Старая версия сохранена.") }
                     }

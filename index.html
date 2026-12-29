@@ -3359,37 +3359,54 @@ const duelPose={
  attack:{height:234,pivot:[53,53,53,53,53,53,53,53],foot:[429,429,430,429,428,428,429,428],n:443},
  critical:{height:235,pivot:[94,95,96,97,96,95,94,96],foot:[435,435,435,435,436,436,436,436],n:441}
 };
-// Ankles measured from the hip pivot, with independent cuffs where the two
-// boots separate. The upper coat keeps its full silhouette between keys.
 const duelKeys={
- left:[-14,-26,-32,-46,-53,-30,-24,-19],
- right:[3,-10,0,31,17,-11,-7,-9],
- split:[0,84,93,106,94,85,91,0],
- root:[-.65,-.2,.57,1.42,.45,-.58,-1.47,-1.21],
- sink:[.86,.2,-.89,-1.34,.34,.82,-.24,-.79],
  chest:[-.8,-.4,.75,1.3,1,.65,-.55,-1.2],
  summon:[0,-.55,-1.15,-1.52,-.65,.85,1.2,.69,0],
  attack:[0,-.78,-1.43,.34,2.1,1.13,2.48,1.74,.19,-.41,0],
  critical:[0,-1.53,-2.16,-.7,1.92,4.36,3.8,2.39,.86,.27,0]
 };
-function duelWalk(im,i,t){
- const a=t/8,W=im.naturalWidth,H=im.naturalHeight;
- const l=strideCurve(duelKeys.left,a)-duelKeys.left[i],r=strideCurve(duelKeys.right,a)-duelKeys.right[i];
- const stride=strideCurve(duelKeys.root,a),sink=strideCurve(duelKeys.sink,a);
- const sway=strideCurve(duelKeys.chest,a-.043),part=duelKeys.split[i];
- const knee=clamp(.19*(l+r),-4.25,4.25);
- keyedSpan(im,0,0,W,0,54,.43*stride-.63*sway,sink,1.24*stride-.9*sway,sink*.84);
- keyedSpan(im,0,0,W,54,104,1.24*stride-.9*sway,sink*.84,stride,sink*.6);
- keyedSpan(im,0,0,W,104,154,stride,sink*.6,knee,0);
- function lower(x,width,move){
-  g.save();g.translate(x,0);
-  keyedSpan(im,x,0,width,154,172,knee,0,move,0);
-  g.drawImage(im,x,172,width,H-172,move,172,width,H-172);
-  g.restore()
+const duelLayers=new WeakMap();
+function cutDuelLayers(im,stance){
+ let saved=duelLayers.get(im);if(saved)return saved;
+ function cut(source,path){
+  const c=document.createElement('canvas');c.width=c.height=188;
+  const a=c.getContext('2d');a.beginPath();
+  for(let n=0;n<path.length;n+=2)n?a.lineTo(path[n],path[n+1]):a.moveTo(path[n],path[n+1]);
+  a.closePath();a.clip();a.drawImage(source,0,0);return c
  }
- if(part){
-  lower(0,part,clamp(l*.81,-9.6,9.6));lower(part,W-part,clamp(r*.81,-12.1,12.1))
- }else lower(0,W,(l+r)*.43)
+ const body=cut(im,[0,0,188,0,188,109,102,109,91,117,86,134,74,140,51,139,47,158,0,158]);
+ const back=cut(im,[95,108,104,121,106,131,98,144,75,159,70,170,54,164,59,152,84,135]);
+ const front=cut(im,[96,101,132,101,148,166,130,174,113,144,106,135,98,127]);
+ const boot=cut(stance,[114,170,134,169,157,179,156,188,113,188]);
+ saved={body,back,front,boot};duelLayers.set(im,saved);return saved
+}
+function duelWalk(im,e,t){
+ const stance=jotFrames.walk[4];
+ if(!inkReady(stance)||stance.naturalHeight!==188){g.drawImage(im,0,0);return}
+ const {body,back,front,boot}=cutDuelLayers(im,stance);
+ const a=t/8,dir=clamp((e.face||1)*(e.walkX??1),-1,1),vertical=e.walkY||0;
+ const sway=strideCurve(duelKeys.chest,a),press=strideCurve(footPath.sink,2*a);
+ const m=inkEase(e.jStride??1),dx=1.27*sway*m,dy=1.9*press*m;
+ for(let j=0;j<2;j++){
+  const phase=(a+j*.5)%1,roll=footRoll(phase,.525),u=Math.max(0,(phase-.525)/.475);
+  const x=(j?108:102)+dx+roll*dir*m*3,y=107+dy;
+  const ax=(j?109:100)+roll*66*dir*m,ay=175+(j?0:-1)+roll*vertical*7*m-footClear(u)*9*m;
+  const vx=ax-x,vy=ay-y,len=Math.hypot(vx,vy),slack=71.5-len;
+  const bend=clamp(Math.sqrt(17.5*(slack+Math.hypot(slack,1))),2.1,18);
+  const kx=x+vx*.49+vy*bend/len,ky=y+vy*.49-vx*bend/len;
+  const leg=j?front:back,hipX=j?108:103,kneeX=j?123:84,ankleX=j?135:62;
+  g.save();g.translate(ax,ay);g.rotate(footPitch(u)*dir*.28*m);
+  g.drawImage(boot,113,169,44,19,-13,-7,44,19);g.restore();
+  g.save();boneTo(kx,ky,ankleX-kneeX,j?28:25,ax-kx,ay-ky);
+  g.drawImage(leg,40,139,112,35,40-kneeX,-4,112,35);g.restore();
+  g.save();boneTo(x,y,kneeX-hipX,36,kx-x,ky-y);
+  g.drawImage(leg,65,101,80,45,65-hipX,-6,80,45);g.restore()
+ }
+ // Keep the coat attached at the belt and let the hem trail the shoulders.
+ const tip=dx+3*m*Math.sin(TAU*a-.74),fall=dy+2.7*m*Math.cos(TAU*a-.52);
+ keyedSpan(body,0,0,188,0,62,dx-1.6*sway,dy*.57,dx-.93*sway,dy*.86);
+ keyedSpan(body,0,0,188,62,108,dx-.93*sway,dy*.86,dx,dy);
+ keyedSpan(body,0,0,188,108,160,dx,dy,tip,fall)
 }
 function duelAct(im,key,t,e){
  const W=im.naturalWidth,H=im.naturalHeight,u=clamp(t/7,0,1);
@@ -3413,7 +3430,7 @@ function placeDuelFrame(im,e,key,idx,phase=0,loop=false){
  g.imageSmoothingEnabled=false;
  g.translate(-w*pose.pivot[idx]/175,-h*pose.foot[idx]/pose.n);
  g.scale(w/im.naturalWidth,h/im.naturalHeight);
- if(loop&&im.naturalHeight===188)duelWalk(im,idx,phase);
+ if(loop&&im.naturalHeight===188)duelWalk(im,e,phase);
  else if(im===jotGuide)g.drawImage(im,0,0);
  else duelAct(im,key,phase,e);
  g.restore()
@@ -3426,9 +3443,9 @@ function jotDraw(e){
  let key='walk',phase=0,loop=false;
  if((e.jSummon||0)>0){key='summon';phase=(1.1-e.jSummon)/1.1*7}
  else if(t>0){key=t<.30?'critical':'attack';phase=key==='critical'?(.30-t)/.30*7:(.85-t)/.55*7}
- else if((e.blend||0)>.25){phase=(e.jWalk||0)*10;loop=true}
+ else if((e.blend||0)>.25||(e.jStride>.025&&!e.jRecover&&!e.jWindup)){phase=(e.jWalk||0)*10;loop=true}
  else if(e.jRecover>0){key='critical';phase=7}
- const idx=loop?Math.round(Math.max(0,phase))%8:clamp(Math.round(phase),0,7);
+ const idx=loop?3:clamp(Math.round(phase),0,7);
  const im=jotFrames[key][idx];
  if(inkReady(im))placeDuelFrame(im,e,key,idx,loop?phase:clamp(phase,0,7),loop);
  else jotDrawFallback(e);
@@ -3455,7 +3472,14 @@ function duelMove(e,tx,ty,budget){
  if(d<1){e.blend=0;return}
  const s=Math.min(1,budget/d),ox=e.x,oy=e.y;
  e.x=clamp(e.x+dx*s,38,WORLD-38);e.y=clamp(e.y+dy*s,184,414);
- const stride=Math.hypot(e.x-ox,e.y-oy);e.step+=Math.min(stride,24)*.062;e.jWalk=(e.jWalk||0)+Math.min(stride,24)/190;e.blend=stride>.01?1:0
+ const stride=Math.hypot(e.x-ox,e.y-oy);
+ if(stride>.01){
+  const easing=e.blend?1-Math.exp(-stride*.127):1;
+  e.walkX=(e.walkX||0)*(1-easing)+(e.x-ox)/stride*easing;
+  e.walkY=(e.walkY||0)*(1-easing)+(e.y-oy)/stride*easing;
+  e.jStride=Math.max(.16,e.jStride||0)
+ }
+ e.step+=Math.min(stride,24)*.062;e.jWalk=(e.jWalk||0)+Math.min(stride,24)/190;e.blend=stride>.01?1:0
 }
 function duelSidestep(e,blade,stage){
  const roomX=e.x<90?1:e.x>WORLD-90?-1:Math.sign(p.x-e.x)||1;
@@ -3480,6 +3504,7 @@ function duelStrike(e,stage,riposte){
 }
 function jotTick(e,dt){
  if(freeze>0)return;
+ e.jStride=clamp((e.jStride||0)+dt*(e.blend?8:-10),0,1);
  jotIntro();e.jImpact=Math.max(0,(e.jImpact||0)-dt);
  if(e.jSummon===undefined)e.jSummon=1.1;
  if(e.jSummon>0){e.jSummon=Math.max(0,e.jSummon-dt);return}
@@ -3913,7 +3938,7 @@ reinforceClock-=dt;if(foes.length<activeCap()&&(instant||reinforceClock<=0)){let
  for(let i=0;i<batch&&spawnNext();i++){}
  reinforceClock=pacing().refill*(waveRule(wave)===6?.60:1)}}
 function hordePosition(serial){let t=(serial*.618033988749895+.37)%1,x=65+(WORLD-130)*t;if(serial%5===0)x=spawnNear(serial);if(Math.abs(x-p.x)<150){let side=serial%2?1:-1,offset=190+(serial*71)%230;x=clamp(p.x+side*offset,65,WORLD-65);if(Math.abs(x-p.x)<145)x=clamp(p.x-side*offset,65,WORLD-65)}return x}
-function hordeReserve(e,dt){if(raidWave()||foes.length<120||bossKind(e.kind)||e.wind>0||e.bleed>0||e.wildCasting){e.hordeDt=0;return false}let dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy),off=e.x<cam-100||e.x>cam+W+100,rotate=(e.serial+Math.floor(enemyClock/6))%4>=2;if(d<145||(!rotate&&!(off&&d>510))){e.hordeDt=0;return false}e.hordeDt=(e.hordeDt||0)+dt;if((e.serial+hordeFrame)%3!==0)return true;let step=Math.min(.16,e.hordeDt);e.hordeDt=0;let k=kinds[e.kind],side=e.serial%2?1:-1,r=rotate?220+(e.serial*43)%470:150,tx=rotate?clamp(p.x+side*r,45,WORLD-45):p.x;if(rotate&&Math.abs(tx-p.x)<140)tx=clamp(p.x-side*r,45,WORLD-45);let ty=rotate?clamp(222+(e.serial*31)%176,Math.min(390,Math.max(184,150*k.size+44)),414):p.y,x=tx-e.x,y=ty-e.y,len=Math.hypot(x,y),speed=Math.min(265,Math.max(90,k.speed*45*(1+Math.min(1.35,(wave-1)*.05))));if(e.pinUntil>enemyClock||e.wildStunUntil>enemyClock)speed=0;else if(e.slowUntil>enemyClock)speed*=Math.min(.8,e.pkSlowFactor||1);let move=Math.min(Math.max(0,len-15),step*speed);if(move>0){e.x=clamp(e.x+x/len*move,25,WORLD-25);e.y=clamp(e.y+y/len*move,Math.min(390,Math.max(184,150*k.size+44)),414);e.step+=move*.062;e.blend=Math.min(1,e.blend+step*4);e.face=Math.sign(x)||e.face}else e.blend=Math.max(0,e.blend-step*6);e.cd=Math.max(.15,e.cd-step);return true}
+function hordeReserve(e,dt){if(raidWave()||foes.length<120||bossKind(e.kind)||e.wind>0||e.bleed>0||e.wildCasting){e.hordeDt=0;return false}let dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy),off=e.x<cam-100||e.x>cam+W+100,rotate=(e.serial+Math.floor(enemyClock/6))%4>=2;if(d<145||(!rotate&&!(off&&d>510))){e.hordeDt=0;return false}e.hordeDt=(e.hordeDt||0)+dt;if((e.serial+hordeFrame)%3!==0)return true;let step=Math.min(.16,e.hordeDt);e.hordeDt=0;let k=kinds[e.kind],side=e.serial%2?1:-1,r=rotate?220+(e.serial*43)%470:150,tx=rotate?clamp(p.x+side*r,45,WORLD-45):p.x;if(rotate&&Math.abs(tx-p.x)<140)tx=clamp(p.x-side*r,45,WORLD-45);let ty=rotate?clamp(222+(e.serial*31)%176,Math.min(390,Math.max(184,150*k.size+44)),414):p.y,x=tx-e.x,y=ty-e.y,len=Math.hypot(x,y),speed=Math.min(265,Math.max(90,k.speed*45*(1+Math.min(1.35,(wave-1)*.05))));if(e.pinUntil>enemyClock||e.wildStunUntil>enemyClock)speed=0;else if(e.slowUntil>enemyClock)speed*=Math.min(.8,e.pkSlowFactor||1);let move=Math.min(Math.max(0,len-15),step*speed);if(move>0){e.x=clamp(e.x+x/len*move,25,WORLD-25);e.y=clamp(e.y+y/len*move,Math.min(390,Math.max(184,150*k.size+44)),414);stepActor(e,x/len*move,y/len*move,step);e.blend=Math.min(1,e.blend+step*4);e.face=Math.sign(x)||e.face}else e.blend=Math.max(0,e.blend-step*6);e.cd=Math.max(.15,e.cd-step);return true}
 const bossSequence=(e,stage)=>{let k=kinds[e.kind],j=bossOrder.indexOf(e.kind);return k.legion?[k.role,k.secondary,k.tertiary]:[k.role|| (j%2?'charge':'quake'),Array.from(legionRoles)[(j+2)%24],Array.from(legionRoles)[(j+11)%24]]};
 let stopExtra=0,emergencyUsed=false,decoy=null,bossSoulCount=0;let enemyClock=0,comboHits=0,comboClock=0,killChain=0,killChainClock=0,revivesUsed=0,waveShield=0,revengeTime=0,dashBoost=0,sunSafe=0,prevExposure=0,freezeKills=0,markedDamage=new Map(),zones=[],bossPhaseCount=0;
 upgrades.push(['godStrike','Абсолютная сила',l=>l?'Мгновенно уничтожает врага при попадании':'Не изучено',25000000,1,'god'],['godTime','Вечное время',l=>l?'Время остановлено до ручного отключения; без перезарядки':'Не изучено',15000000,1,'god'],['godDash','Бесконечный рывок',l=>l?'Нет перезарядки рывка':'Не изучено',8000000,1,'god'],['godKnife','Бесконечные ножи',l=>l?'Нет перезарядки ножей':'Не изучено',8000000,1,'god'],['godGuard','Бессмертие',l=>l?'Иммунитет к урону':'Не изучено',35000000,1,'god'],['ascPower','Разрушитель',l=>'+ '+(l*5)+'% урона',2500,20,'asc'],['ascGuard','Астральная броня',l=>'+ '+(l*5)+'% снижения урона',2500,20,'asc'],['ascGold','Золотая корона',l=>'+ '+(l*5)+'% монет',2500,20,'asc'],['ascHeal','Кровавый резерв',l=>'+ '+(l*5)+'% лечения',2500,20,'asc'],['ascReach','Дальняя серия',l=>'+ '+(l*8)+' ед. дальности MUDA',2500,20,'asc'],['ascBoss','Палач титанов',l=>'+ '+(l*5)+'% урона боссам',2500,20,'asc']);
@@ -5626,14 +5651,15 @@ function stepActor(e,dx,dy,dt){
  const stride=clamp(.46+pace*.30,.49,mass?.86:1.04);
  e.walkScale=e.blend>.05&&Number.isFinite(e.walkScale)?e.walkScale+(stride-e.walkScale)*turn:stride;
  e.walkX=e.blend>.05&&Number.isFinite(e.walkX)?e.walkX+(dx/distance-e.walkX)*turn:dx/distance;
- e.step=(e.step||0)+TAU*Math.min(distance/(height*e.walkScale),dt*(mass?2.16:beast?3.16:2.86))
+ e.walkY=e.blend>.05&&Number.isFinite(e.walkY)?e.walkY+(dy/distance-e.walkY)*turn:dy/distance;
+ // Short legs reach their comfortable extension sooner. Increase cadence
+ // before resorting to sliding at extreme speeds, never stretch the shin.
+ const pins=gaitPins[i],support=stanceTime(clamp((e.walkScale-.5)*2,0,1),mass);
+ const span=pins?Math.min(e.walkScale,(pins[1]-pins[9])*.86/(138*support)):e.walkScale;
+ e.step=(e.step||0)+TAU*Math.min(distance/(height*span),dt*(mass?2.16:beast?3.16:2.86))
 }
 // One contact every half cycle. Linear stance is followed by toe-off, passing and heel strike.
 const footPath={
- x:[1,.77,.54,.31,.08,-.15,-.38,-.61,-.84,-1,-.97,-.72,-.26,.28,.75,1],
- lift:[0,0,0,0,0,0,0,0,.03,.26,.69,.97,1,.77,.44,.17],
- knee:[.14,.11,.08,.04,0,0,0,0,.03,.22,.52,.86,1,.92,.60,.28],
- pitch:[0,0,0,0,0,0,0,0,.08,.55,.98,1,.62,.06,-.41,-.43],
  sink:[.74,.94,1,.88,.57,.17,-.27,-.63,-.88,-1,-.98,-.84,-.61,-.26,.12,.48]
 };
 function torso(im,iw,top,w,u,x,y,lean,breath,counter){
@@ -5780,10 +5806,7 @@ const inkWingRoots={
  49:[.36,.74,.15],60:[.53,1,.24],63:[.48,.70,.31],67:[.49,1,.17],152:[.43,.74,.20]
 };
 function inkEase(v){return v<=0?0:v>=1?1:v*v*(3-2*v)}
-// Difference between the two soles in source pixels (alpha >= 96). Positive means
-// the far boot is drawn higher. No getImageData or skeleton search during play.
-const inkSoleDepth=[2,2,3,3,2,3,3,1,1,2,0,3,-5,3,2,-2,0,0,0,0,16,0,3,0,-1,2,0,0,0,0,0,-3,2,10,2,0,1,0,4,3,1,0,0,0,3,2,0,0,0,0,1,3,1,1,2,1,0,1,2,2,0,-1,3,0,0,0,0,0,5,6,0,-5,4,3,1,0,2,2,1,1,0,1,2,3,3,0,2,0,1,0,0,0,2,1,0,0,3,3,2,2,2,2,0,2,2,2,2,2,0,1,0,1,1,1,0,0,1,1,0,2,2,3,2,2,2,0,0,2,2,2,2,2,0,0,1,1,2,2,0,1,1,0,3,2,1,0,1,1,1,0,2,2,0,1,3,1];
-for(let j=0;j<metroRig.length;j++)inkSoleDepth[metroBase+j]=metroRig[j][6];
+// Left and right sole positions, then optional raised-cuff pivots.
 const shoeCenters={"0":[-42.02,1.19,34.35,3.57,-32.36,28.88],"1":[-38.19,1.19,34.67,3.57,-19.81,28.73],"2":[-40.93,0.97,31.8,3.86,-35.43,24.92],"3":[-30.45,0.85,35.06,3.39,-20.66,29.33],"4":[-36.75,0.95,31.54,2.84,-16.74,25.28],"5":[-38.59,1.18,33.09,4.72,-22.22,28.54],"6":[-40.11,1.08,35.13,4.31,-23.8,30.42],"7":[-31.61,1.11,33.98,2.23,-19.49,30.51],"8":[-35.07,1.15,33.77,2.3,-29.72,20.06],"9":[-32.09,1.01,28.17,3.04,-25.58,23.49],"11":[-38.64,1.05,35.77,4.18,-22.69,29.63],"12":[-35.53,6.31,12.82,1.8,-35.04,18.94],"13":[6.22,0.9,27.22,3.59,-6.74,31.16],"14":[-8.47,1.77,30.12,3.54,-24.41,27.68],"15":[-32.28,4.18,17.19,2.51,-25.85,17.73],"20":[-31.12,1.76,17.21,15.86,-34.9,17.85],"22":[-13.93,1.82,15.92,4.56,-27.29,16.58],"24":[-33.18,2.79,30.98,1.86,-29.31,21.54],"25":[-3.49,1.82,37.83,3.64,-14.51,38.13],"31":[-32.32,4.42,35.14,1.77,-37.18,14.45],"32":[-42.45,1.76,21.75,3.52,-33.96,19.25],"33":[0.78,0.88,20.79,9.7],"34":[-39.95,1.77,32.79,3.54,-36.71,25.56],"36":[-16.88,1.76,28.47,3.52,-24.42,27.53],"38":[-14.37,1.69,34.76,5.08,-14.67,20.97],"39":[-38.06,1.77,31.48,4.42,-37.21,19.13],"40":[-20.88,1.76,31.48,2.64,-24.77,24.84],"44":[-14.9,1.45,22.14,3.61,-17.13,18.57],"45":[-12.39,1.6,29.7,3.19,-15.96,25.98],"50":[-28.74,1.76,27.11,2.63,-28.52,26.55],"51":[-15.45,1.71,36.03,4.29,-30.83,35.71],"52":[-26.25,1.76,28.66,2.63,-18.97,28.26],"53":[-24.49,1.71,27.46,2.57,-24.63,26.34],"54":[-20.38,1.63,35.34,3.25,-21.48,31.79],"55":[-15.36,1.8,37.52,2.7,-18.69,37.4],"57":[-25.54,1.76,31.49,2.63,-29.26,28.02],"58":[-20.28,1.72,30.66,3.45,-28.3,28.78],"59":[-25.75,1.8,34.76,3.6,-18.23,31.26],"61":[-28.05,1.98,15.55,0.99,-26.73,13.86],"62":[-2.49,1.78,39.59,4.45,-19.35,38.48],"68":[5.43,1.76,41.66,6.16,-14.1,41.22],"69":[-9.06,1.43,26.91,5.71,-25.24,26.57],"70":[-35.13,1.76,21.77,1.76,-36.01,32.58],"71":[-45.37,5.95,7.15,1.7,-46.71,19.14],"72":[-36.93,0.88,15.99,4.39,-35.35,9.6],"73":[-36.25,1.74,31.41,4.34,-24.65,26.82],"74":[-31.54,1.09,30.5,2.17,-30.61,25.7],"76":[-27.13,1.11,33.43,3.34,-26.94,24.8],"77":[-37.44,1.62,35.56,3.25,-25.46,23.96],"78":[-27.38,1.04,31.83,2.08,-27.9,29.71],"79":[-21.83,1.09,34.97,2.17,-15.49,29.75],"80":[-23.12,1.76,30.7,1.76,-22.16,22.44],"81":[-21.3,1.05,31.07,2.09,-20.38,25.45],"82":[-29.8,1.78,32.65,3.56,-26.4,26.41],"83":[-34.22,0.94,27.97,3.76,-33.7,23.03],"84":[-24.04,1.67,24.43,4.18,-24.24,24.43],"86":[-22.7,1.71,23.81,3.43,-23.39,22.27],"88":[-16.49,1.8,30.18,2.71,-16.71,30.18],"92":[-21.06,1.76,26.44,3.52,-17.07,21.49],"93":[-15.18,1.76,30.19,2.64,-22.76,26.1],"96":[-22.83,1.11,14.81,4.44,-22.83,14.81],"119":[-22.15,0.96,18.96,2.89,-22.31,12.61],"135":[-24.43,1.05,27.93,2.09,-18.35,23.18],"136":[-18.02,1.76,29.33,3.52,-21.23,23.35],"137":[-19.36,1.78,34.85,3.56,-19.54,31.17],"139":[-28.89,1.84,26.37,2.76,-28.39,21.35],"140":[-19.06,1.78,27.76,2.67,-18.03,25.7],"142":[-18.61,1.05,22.51,4.18,-22.61,23.66],"143":[-18.03,0.87,34.64,2.6,-24.95,31.87],"144":[-20.24,1.19,39.18,2.38,-28.76,33.23],"145":[-23.32,1.19,29.73,1.19,-22.72,27.23],"146":[-24.8,1.19,29.22,2.38,-18.71,22.87],"147":[-25.08,1.19,31.81,2.38,-26.84,26.92],"148":[-22.27,1.19,29.69,2.38,-23.13,25.11],"150":[-26.91,1.19,30.91,3.57,-23.43,25.26],"151":[-43.8,1.19,20.39,3.57,-44.11,14.64],"153":[-21.33,1.19,25,2.38,-21.24,21.33],"154":[-22.71,1.19,25.96,4.76,-26.01,25.89],"155":[-22.28,1.19,21.08,2.38,-22.28,20.52],"204":[-27,0,35.12,2.16,-18,28.27],"205":[-34.92,0,28.25,1.44,-24.62,24.28],"206":[-38.48,0,31.97,2.16,-34.2,23.55],"207":[-37.38,0,29.77,1.44,-35.42,24.27],"208":[-35.19,0,29.68,2.88,-26.03,24.93],"209":[-31.26,0,25.57,2.16,-23.9,19.37],"210":[-36.99,0,31.33,0.72,-27.81,25.76],"211":[-33.62,0,32.07,0.72,-29.99,25.93],"212":[-33.72,0,31.57,2.88,-23.72,25.97],"213":[-35.85,0,30,2.88,-27.74,26.85],"214":[-37.91,0,31.97,2.16,-28.21,23.27],"215":[-38.74,0,30.08,0.72,-36.15,24.07],"216":[-37.12,0,32.46,1.44,-32.15,26.78],"217":[-42.47,0,37.13,1.44,-34.73,25.76],"218":[-33.36,0,21.93,1.44,-31.64,15.91],"219":[-40.13,0,21.66,0.72,-39.95,26.17],"220":[-29.99,0,20.31,1.44,-31.23,15.83],"221":[-44.32,0,24.02,1.44,-38.25,17.96],"222":[-51.49,0,30.18,1.44,-41.24,20.72],"223":[-48.19,0,32.93,2.16,-37.18,25.05],"224":[-37.5,0,31.42,1.44,-32.46,22.86],"225":[-32.61,0.72,27.65,0,-28.61,20.97],"226":[-38.3,0,31.8,1.44,-31.58,24.71],"227":[-41.75,0,36.46,2.88,-39.41,29.77],"228":[-44.51,0,24.74,1.44,-38.39,19.77],"229":[-33.34,0,34.44,1.44,-22.53,30.84],"230":[-43.66,0,27.22,1.44,-37.7,20.9],"231":[-36.64,0,30.46,1.44,-28.14,24.32],"232":[-41.4,0,27.07,1.44,-40.61,20.77],"233":[-40.82,0,30.19,1.44,-32.07,25.84],"234":[-40.14,0,33.14,1.44,-31.45,27.85],"235":[-39.37,0,32.85,1.44,-34.06,25.29],"236":[-36.44,0,30.63,2.16,-29.45,23.54],"237":[-42.05,0,22.76,2.16,-35.77,22.65],"238":[-40.54,0,32.43,1.44,-38.42,25.68],"239":[-37.87,0,31.42,1.44,-34.69,22.88],"240":[-40.27,0,32.02,2.88,-30.57,26.35],"241":[-39.27,0,32.8,2.16,-29.83,25.35],"242":[-41.45,0,33.93,2.88,-33.56,28.81],"243":[-37.49,0,30.59,2.88,-28.2,24.5],"244":[-38.06,0,30.59,1.44,-29.95,25.46],"245":[-38.52,0,31.28,2.16,-31.71,26.06],"246":[-44.12,0,28.54,1.44,-34.77,20.16],"247":[-37.98,0,31.73,1.44,-36.72,24.38],"248":[-40.22,0,31.42,0.72,-31.93,28.27],"249":[-37.79,0,31.46,1.44,-31.31,24.3],"250":[-38.43,0,29.88,1.44,-31.05,24.62],"251":[-44.2,0,26.44,0,-39.3,25.98],"252":[-35.33,0,29.74,2.88,-27.78,23.05],"253":[-34.7,0,30.01,1.44,-25.82,24.35],"254":[-39.43,0,29.86,2.16,-33.07,22.66],"255":[-38.48,0,32.26,1.44,-29.11,25.59],"256":[-38.78,0,23.8,2.88,-35.28,16.55],"257":[-34.18,0,30.25,2.16,-34.14,23.82],"258":[-36.5,0,19.44,2.88,-29.87,14.6],"259":[-36.93,0,30.6,1.44,-29.24,22.65],"260":[-37.37,0,30.89,2.16,-29.53,25.35],"261":[-36.53,0,29.97,1.44,-27.67,21.74],"262":[-36.51,0,30.29,2.16,-26.79,23],"263":[-39.76,0,27.12,2.88,-32.98,19.5],"264":[-36.78,0,17.97,2.16,-28.71,16.58],"265":[-34.05,0,27.31,2.16,-25.7,23.42],"266":[-33,0,23.59,2.88,-24.9,20.22],"267":[-31.66,0,25.57,1.44,-18.11,20.19],"268":[-40.8,0,28,1.44,-27.73,20.7],"270":[-37.39,0,31.09,1.44,-30.23,20.59],"271":[-38.69,0,29.82,1.44,-27.89,25.1],"272":[-38.3,0,26.15,0.72,-31.07,22.65],"273":[-26.96,0,30.48,1.44,-20.2,29.35],"274":[-45.14,0,24.11,0,-33.78,18.91],"275":[-37.32,0,31.06,0.72,-31.01,24.42]};
 // The board in the skater atlas crosses both leg joints. Split it once at
 // the glove, then carry it from the wrist even while the back leg swings.
@@ -5800,54 +5823,141 @@ function splitBoard(im){
  };
  pair={body:layer(false),board:layer(true)};skateLayers.set(im,pair);return pair
 }
-function paintLegs(im,w,h,axis,hip,step,move,breath,lean,weight,direction,drive,depth,detailed,heavy,beast,feet,pace){
- const iw=im.width,ih=im.height,split=Math.round(iw*axis*.01),top=Math.round(ih*hip*.01);
- const knee=top+Math.round((ih-top)*.48),u=h/ih,leg=(ih-top)*u,shin=(ih-knee)*u;
- const human=feet&&!beast&&hip<76&&Math.abs(depth||0)*u<leg*.25;
- const hipY=-leg+weight,travel=Math.min(leg*(human?.54:.36),h*pace*.216)*move;
- const plane=(depth||0)*u,ankle=knee+Math.round((ih-knee)*.64);
- for(let j=0;j<2;j++){
-  const src=j?split:0,sw=j?iw-split:split;
-  const x=w*(src/iw-.5),cw=w*sw/iw;
-  const pass=step/TAU+j*.5;
-  const lift=pass%1<.5?0:Math.max(0,strideCurve(footPath.lift,pass));
-  const lead=Math.max(0,strideCurve(footPath.knee,pass));
-  const roll=strideCurve(footPath.x,pass);
-  // Recenter each boot from its individual fighting stance before the stride.
-  const center=human?feet[j*2]:0,side=j?1:-1;
-  const close=human?clamp(side*h*(.079+.032*(1-Math.abs(direction)))-center,-leg*.49,leg*.49)*move:0;
-  const heelX=close+travel*roll*direction+(j?drive*.35:0);
-  const reach=human?feet[j*2+1]:Math.min(leg*.15,Math.max(0,j?plane:-plane));
-  const highStep=Math.abs(plane)>leg*.25&&((plane<0)===!!j);
-  const heelY=reach*move-travel*lift*(highStep?.18:heavy?.46:beast?.73:.58);
-  if(!detailed){
-   g.save();g.transform(1,0,(heelX-drive)/leg,(heelY-hipY)/leg,drive,hipY);
-   g.drawImage(im,src,top,sw,ih-top,x,0,cw,leg);g.restore();continue
+// Sockets measured on the uncropped pose at a reference height of 138.
+// Centre of pelvis, height, half width, both knee pairs, ankle Xs, boot height.
+const gaitPins={
+ 8:[0,65,11,-22,38,27,42,-33,27,12],9:[4,61,11,-21,38,26,40,-32,23,11],11:[-4,61,10,-24,34,32,40,-40,29,12],
+ 24:[-5,58,8,-20,36,23,41,-39,28,12],34:[-9,49,10,-24,28,15,33,-40,25,11],
+ 72:[1,60,9,-26,37,13,41,-37,10,12],82:[-1,59,12,-26,33,28,35,-32,25,12],
+ 0:[-3,67,10,-29,36,28,39,-40,29,12],1:[2,68,9,-19,44,22,44,-37,32,12],2:[-4,65,13,-30,37,23,39,-39,26,13],5:[-1,65,10,-22,35,28,42,-39,26,12],7:[6,66,8,-14,40,32,45,-30,29,11],
+ 204:[8,64,11,-16,34,28,45,-26,30,11],205:[5,64,10,-19,35,26,46,-34,23,12],206:[-3,62,12,-26,37,21,39,-38,29,13],207:[-1,63,12,-24,36,27,45,-37,24,12],208:[-1,62,11,-20,34,28,42,-35,27,11],209:[0,59,12,-21,34,20,39,-31,22,12],210:[-2,62,11,-18,32,28,43,-35,26,12],211:[-3,57,9,-14,40,22,43,-32,26,12],212:[5,59,12,-20,33,28,43,-32,26,12],213:[0,66,10,-10,49,32,44,-34,25,11],214:[0,63,11,-22,35,23,44,-37,25,12],215:[-1,59,9,-21,43,22,45,-37,23,12],216:[-4,62,10,-18,44,29,42,-36,25,11],217:[-10,62,8,-23,42,21,43,-40,31,14],218:[-4,54,10,-21,39,11,39,-32,13,11],
+ 221:[-5,62,12,-28,43,21,43,-43,18,12],222:[-8,68,9,-29,43,22,47,-50,21,10],223:[-10,64,10,-32,36,24,45,-47,26,12],224:[-5,63,11,-25,40,23,41,-37,26,12],226:[-3,68,10,-17,46,24,45,-37,25,10],228:[-7,56,11,-26,39,20,42,-44,20,12],229:[7,63,11,-19,35,31,46,-31,27,12],230:[-6,58,12,-30,37,24,42,-43,22,13],231:[0,61,11,-18,38,28,45,-35,22,12],233:[0,55,11,-20,39,25,44,-40,25,12],234:[0,65,10,-24,40,27,43,-39,26,11],235:[-5,58,11,-24,37,22,45,-38,24,11],236:[-5,61,10,-22,35,24,43,-36,26,12],
+ 240:[-4,70,10,-19,44,30,48,-38,28,12],241:[-4,63,10,-23,39,23,40,-37,24,12],242:[4,66,12,-18,42,31,49,-39,25,12],243:[-3,69,10,-14,47,30,49,-36,24,13],244:[-4,66,10,-18,43,27,45,-37,24,12],245:[-4,64,10,-19,40,27,45,-36,24,12],246:[-5,69,9,-23,42,19,44,-43,23,11],248:[0,62,11,-19,40,30,45,-39,26,13],249:[-4,60,11,-19,38,23,43,-37,27,12],250:[-3,65,10,-21,41,26,44,-37,25,11],252:[-3,62,11,-17,42,21,43,-34,24,12],253:[2,60,10,-18,39,28,45,-34,24,11],254:[-3,65,10,-22,40,24,42,-38,24,12],255:[0,61,10,-20,36,22,44,-36,24,11],256:[-6,58,11,-25,41,24,43,-38,18,12],258:[-7,59,10,-20,34,15,43,-35,14,12],259:[-2,62,10,-19,38,24,43,-36,25,11],260:[-1,65,10,-19,42,26,45,-36,25,11],261:[0,64,12,-17,42,28,43,-35,24,12],262:[-1,62,11,-18,38,24,43,-36,25,12],263:[-5,62,10,-19,40,28,45,-39,21,13],265:[3,62,10,-13,43,28,43,-32,22,12],266:[-1,57,10,-16,42,25,45,-32,20,11],267:[4,64,10,-12,39,24,45,-30,20,11],270:[3,60,11,-19,31,25,42,-37,23,12],271:[-2,67,9,-19,41,22,45,-38,24,10],272:[4,65,11,-16,43,29,48,-37,20,13],273:[5,65,10,-6,44,31,50,-25,23,11],274:[-1,57,10,-24,32,23,42,-40,22,11],275:[-1,56,12,-23,37,24,42,-37,23,12]
+};
+// Silhouettes that cross a hip or a knee belong to the clothing layer.
+// Coordinates are on the same grid as the sockets, upward from the sole.
+const gaitTrim={
+ 0:[[-60,47,-37,54,-31,65,-10,68,-3,44,3,41,3,68,33,68,41,82,-60,82]],
+ 1:[[-60,28,-33,34,-26,44,-18,56,-8,66,8,75,-60,80],[-13,7,8,14,22,32,14,48,9,62,17,76,0,76,-1,50,-10,28]],
+ 5:[[-60,40,-24,57,-6,72,-5,40,-19,10,-4,18,6,36,9,63,29,71,-60,76]],
+ 7:[[-60,15,-32,23,-25,40,-13,56,4,70,21,78,-60,78],[-14,20,19,32,11,56,3,49]],
+ 8:[[-60,24,-35,38,-24,55,-7,68,-60,75],[-9,15,4,29,5,60,2,66]],
+ 9:[[-60,0,-41,10,-33,30,-15,56,1,71,-60,81],[-18,10,2,24,14,45,11,55,-3,44]],
+ 11:[[-60,42,-7,55,-3,38,-9,12,10,19,6,64,-60,78]],
+ 72:[[12,2,63,2,63,73,27,73,24,45,26,33,16,24,13,16],[-13,14,7,30,16,64,5,66,2,39]],
+ 24:[[-65,39,-24,38,-28,53,-27,80,-65,80],[30,40,72,38,72,76,22,76,24,53]],
+ 44:[[25,0,50,0,50,51,24,51,24,16],[-52,1,-22,4,-18,28,-14,44,-52,50],[-9,9,6,9,8,46,-4,40]],
+ 119:[[26,8,58,8,58,51,30,51],[-55,6,-34,6,-27,45,-55,45]],
+ 150:[[30,22,70,22,70,66,30,66],[-64,4,-45,6,-28,33,13,51,13,68,-62,68]],
+ 211:[[-60,0,-25,8,-24,33,-16,41,0,40,9,49,22,55,33,60,40,78,-60,79]],
+ 213:[[-60,46,-28,47,-21,56,-7,66,-60,72]],
+ 217:[[-56,45,-32,58,-23,60,-9,58,0,55,11,61,24,67,22,79,-55,79]],
+ 222:[[-74,42,-42,43,-33,66,-66,72]],
+ 235:[[-60,20,-42,42,-11,32,-4,59,-2,68,-60,76]]
+};
+const strideClips=new Map();
+function cutClothing(im,i,w){
+ const cached=strideClips.get(im);
+ if(cached){strideClips.delete(im);strideClips.set(im,cached);return cached}
+ const iw=im.width,ih=im.height;
+ function layer(mode){
+  const c=lightSurface(iw,ih),q=c.getContext('2d');
+  q.drawImage(im,0,0);q.setTransform(iw/w,0,0,-ih/138,iw*.5,ih);
+  q.globalCompositeOperation=mode;q.beginPath();
+  for(const vertices of gaitTrim[i]){
+   q.moveTo(vertices[0],vertices[1]);
+   for(let j=2;j<vertices.length;j+=2)q.lineTo(vertices[j],vertices[j+1]);
+   q.closePath()
   }
-  const gather=human&&feet.length===6?clamp(side*h*.068+3-feet[4+j],-leg*.45,leg*.51)*move:close*.68;
-  const kneeX=drive*.52+(heelX-close)*.65+gather+travel*lead*(heavy?.37:.55)+weight*.39;
-  const kneeY=hipY+(leg-shin)+.48*(heelY-weight)-travel*lift*.12;
-  if(human&&move>.001){
-   const boot=(ih-ankle)*u,bone=shin-boot;
-   const pitch=lift?strideCurve(footPath.pitch,pass)*move*direction*(heavy?.15:.235):0;
-   const ax=heelX+boot*Math.sin(pitch),ay=heelY-boot;
-   g.save();g.translate(center+ax,ay);g.rotate(pitch);
-   g.drawImage(im,src,ankle-1,sw,ih-ankle+1,x-center,-u,cw,boot+u);g.restore();
-   g.save();g.transform(1,0,(ax-kneeX)/bone,(ay-kneeY)/bone,kneeX,kneeY);
-   g.drawImage(im,src,knee,sw,ankle-knee+1,x,0,cw,bone+u);g.restore()
+  q.fill();return c
+ }
+ if(strideClips.size>=20){
+  const first=strideClips.keys().next().value,old=strideClips.get(first);
+  old.legs.width=old.cloth.width=1;strideClips.delete(first)
+ }
+ const pair={legs:layer('destination-out'),cloth:layer('destination-in')};
+ strideClips.set(im,pair);return pair
+}
+// Linear support, C1 continuation at toe-off and at the next heel strike.
+// Forward and reverse travel use the same contact clock.
+function stanceTime(run,heavy){return .55-.075*run+(heavy?.026:0)}
+function footRoll(t,stance){
+ if(t<=stance)return .5-t/stance;
+ const u=(t-stance)/(1-stance),k=u*(1-u);
+ return u*u*(3-2*u)-.5-(1-stance)/stance*k*(1-2*u)/(1+8*k)
+}
+function footClear(u){return Math.sin(Math.PI*u)**2*(1+.26*Math.cos(Math.PI*u))}
+function footPitch(u){return Math.sin(Math.PI*u)**2*(.49+1.29*Math.cos(Math.PI*u))}
+// Map a bone between two sockets. Preserve thickness in the bone's own
+// coordinate system, independent of the angle in the original illustration.
+function boneTo(x,y,sx,sy,tx,ty){
+ const l=sx*sx+sy*sy,k=Math.sqrt(l/Math.max(.01,tx*tx+ty*ty));
+ g.transform((tx*sx+k*ty*sy)/l,(ty*sx-k*tx*sy)/l,(tx*sy-k*ty*sx)/l,(ty*sy+k*tx*sx)/l,x,y)
+}
+function strideLeg(pins,j,t,move,run,dir,depth,drive,weight,sole,pace,heavy){
+ const side=j?1:-1,px=pins[0]+side*pins[2],py=-pins[1],kx=pins[3+2*j],ky=-pins[4+2*j],ax=pins[7+j],ay=-pins[9];
+ const stance=stanceTime(run,heavy),u=Math.max(0,(t-stance)/(1-stance));
+ const roll=footRoll(t,stance),reach=ay-py,travel=Math.min(reach*.86,138*pace*stance);
+ const lift=footClear(u)*move*(heavy?4.8:5.7+3.1*run),pitch=footPitch(u)*dir*move*(heavy?.115:.205);
+ const hx=px+drive+move*(-side*2.7+dir*roll*3),hy=py+weight+move*(.95-.73*Math.sin(TAU*t));
+ const lane=pins[0]+side*(6+3*(1-Math.abs(dir)));
+ const x=ax+move*(lane-ax+travel*roll*dir)+pins[9]*Math.sin(pitch);
+ const y=ay+move*(Math.min(sole,3.8)+roll*depth*6)-lift;
+ // Bend toward the front of the sprite, including during backwards steps.
+ // Blend the authored pose through the same chain when braking or attacking.
+ const dx=x-hx,dy=y-hy,len=Math.hypot(dx,dy),frac=clamp((ky-py)/reach,.42,.58);
+ const slack=reach+3.1-len,bend=clamp(Math.sqrt(Math.max(0,slack+Math.hypot(slack,1.35))*reach)*.47,1.2,reach*.27);
+ const front=move*bend/len;
+ const mx=hx+dx*frac+dy*front+(kx-px-(ax-px)*frac)*(1-move);
+ const my=hy+dy*frac-dx*front+(ky-py-(ay-py)*frac)*(1-move);
+ return {px,py,kx,ky,ax,ay,hx,hy,mx,my,x,y,pitch}
+}
+function paintLegs(im,w,h,axis,hip,step,move,breath,lean,weight,direction,drive,heavy,beast,feet,pace,i,vertical){
+ const iw=im.width,ih=im.height,z=h/138,pins=gaitPins[i],u=138/ih;
+ w/=z;drive/=z;weight/=z;breath/=z;
+ const layers=gaitTrim[i]?cutClothing(im,i,w):null;
+ const limbs=layers?layers.legs:im;
+ const split=Math.round(iw*(pins?pins[0]/w+.5:axis*.01)),run=clamp((pace-.5)*2,0,1);
+ const rootHeight=pins?pins[1]-5:138*(1-hip*.01);
+ const top=Math.round(ih-rootHeight/u),leg=(ih-top)*u;
+ const cutTop=pins?Math.round(ih-(pins[1]+(i===217?3:1.75))/u):top;
+ const upper=(ih-cutTop)*u;
+ g.save();g.scale(z,z);
+ for(let j=1;j>=0;j--){
+  const src=j?split:0,sw=j?iw-split:split,left=w*(src/iw-.5),cw=w*sw/iw;
+  const t=(step/TAU+j*.5)%1;
+  if(pins){
+   const f=strideLeg(pins,j,t,move,run,direction,vertical,drive,weight,(feet?.[2*j+1]||0)/z,pace,heavy);
+   const knee=Math.round(ih+f.ky/u),ankle=Math.round(ih+f.ay/u);
+   function patch(start,end,x,y){
+    g.drawImage(limbs,src,start,sw,end-start,left-x,(start-ih)*u-y,cw,(end-start)*u);g.restore()
+   }
+   g.save();g.translate(f.x,f.y);g.rotate(f.pitch);
+   patch(ankle-Math.ceil(3/u),ih,f.ax,f.ay);
+   g.save();boneTo(f.mx,f.my,f.ax-f.kx,f.ay-f.ky,f.x-f.mx,f.y-f.my);
+   patch(knee-Math.ceil(4/u),ankle+Math.ceil(1/u),f.kx,f.ky);
+   g.save();boneTo(f.hx,f.hy,f.kx-f.px,f.ky-f.py,f.mx-f.hx,f.my-f.hy);
+   patch(cutTop-Math.ceil(3/u),knee+Math.ceil(2/u),f.px,f.py)
   }else{
-   g.save();g.transform(1,0,(heelX-kneeX)/shin,(heelY-kneeY)/shin,kneeX,kneeY);
-   g.drawImage(im,src,knee,sw,ih-knee,x,0,cw,shin);g.restore()
+   // Hem, armour or paws. Rotate just the exposed part around its root.
+   const stance=beast?.58:heavy?.57:.52,u1=Math.max(0,(t-stance)/(1-stance));
+   const a=(feet?.[j*2]??(j?1:-1)*w*.19)/z,root=(feet?.[4+j]??a*z)/z;
+   const stroke=leg*(beast?.45:heavy?.31:.41)*move,roll=footRoll(t,stance);
+   const boot=Math.min(leg*.36,11),cut=Math.round(ih-boot/u);
+   const x=a+stroke*roll*direction+drive*.18;
+   const y=-boot+move*roll*vertical*Math.min(leg*.13,4)-stroke*footClear(u1)*.27;
+   g.save();g.translate(x,y);g.rotate(footPitch(u1)*move*direction*.12);
+   g.drawImage(limbs,src,cut-2,sw,ih-cut+2,left-a,(cut-2-ih)*u+boot,cw,(ih-cut+2)*u);g.restore();
+   g.save();boneTo(root+drive,weight-leg,a-root,leg-boot,x-root-drive,y+leg-weight);
+   g.drawImage(limbs,src,top-3,sw,cut-top+4,left-root,-3*u,cw,(cut-top+4)*u);g.restore()
   }
-  g.save();g.transform(1,0,(kneeX-drive)/(leg-shin),(kneeY-hipY)/(leg-shin),drive,hipY);
-  g.drawImage(im,src,top,sw,knee-top+1,x,0,cw,leg-shin+u);g.restore()
  }
- if(detailed){
-  torso(im,iw,top,w,u,drive,hipY,lean,breath,Math.cos(step-.36)*move*(heavy?1.26:2.42));
-  return
+ if(layers){
+  g.save();g.translate(drive,weight-upper);g.rotate((pins?-.038:-.011)*move*Math.sin(step-.69));
+  g.drawImage(layers.cloth,0,cutTop,iw,ih-cutTop,-w*.5,0,w,upper);g.restore()
  }
- g.save();g.transform(1,0,-lean,1-breath/(h-leg),drive,hipY);
- g.drawImage(im,0,0,iw,top+1,-w*.5,leg-h,w,h-leg+u);g.restore()
+ torso(im,iw,cutTop,w,u,drive,-upper+weight,lean,breath,Math.cos(step-.36)*move*(heavy?1.26:2.08));
+ g.restore()
 }
 function inkFlight(im,w,h,roots,wing){
  const iw=im.width,ih=im.height,a=Math.round(roots[0]*iw),b=Math.round(roots[1]*iw);
@@ -5930,10 +6040,10 @@ if(keyFrame){
  }else{
   const slots=inkFootSlots[i],ax=axis||slots?.[0],hinge=hip||slots?.[1];
   if(ax){
-   // Fade the stride when crossing the lane rather than walking backwards in place.
+   // Narrow steps for overlapping armour and multi-legged silhouettes.
    const stride=(i===15||i===22||k.city===4||k.city===16||k.city===33||k.city===47)?.65*m:m; // Short steps keep the outer claws in contact.
    const skater=i===metroBase&&im.width===143&&im.height===192?splitBoard(im):null;
-   paintLegs(skater?skater.body:im,w,h,ax,hinge,step,stride,breath,lean,weight,direction,drive,inkSoleDepth[i],detailed,heavy,inkClaw.has(i),shoeCenters[i],e.walkScale||.77)
+   paintLegs(skater?skater.body:im,w,h,ax,hinge,step,stride,breath,lean,weight,direction,drive,heavy,inkClaw.has(i),shoeCenters[i],e.walkScale||.77,i,e.walkY||0)
    if(skater){
     const wrist=drive+lean*h*.10+(detailed?Math.cos(step-.36)*m*.5:0);
     g.save();g.translate(wrist-w*.34,weight-h*.465-breath*.24);
@@ -5943,7 +6053,8 @@ if(keyFrame){
   }else{
    // Keep the hem anchored. Let the shoulders lead a turn over a long robe.
    const squash=small?(contact*4.4+prep*7+settle*7):0;
-   const shift=(lean*.71+drive/h)*(rigid?.65:1),stretch=1+(breath-weight-squash)/h;
+   const trail=inkClaw.has(i)?.026:.013;
+   const shift=(lean*.71+drive/h)*(rigid?.65:1)+trail*gait,stretch=1+(breath-weight-squash)/h;
    if(detailed&&!small&&!rigid)torso(im,im.width,im.height-1,w,h/im.height,0,0,shift,breath-weight,gait*1.6);
    else{g.save();g.transform(1+squash*.003,0,-shift,stretch,0,0);
    g.drawImage(im,-w*.5,-h,w,h);g.restore()}
@@ -6011,7 +6122,7 @@ function gaitTick(dx,dy,dt){
   b.load+=(clamp((b.speed-105)/275,0,1)-b.load)*a;
   b.brake+=(clamp((b.speed-vel)/150,-1,1)-b.brake)*a;
   b.weight+=(clamp((vel+10)/95,0,1)-b.weight)*(1-Math.exp(-dt*23));
-  const cycle=134+74*b.load,old=b.phase;
+  const cycle=heroStride(b.load),old=b.phase;
   b.phase=(old+Math.min(dt*2.25,advance/cycle))%1;
   if(Math.floor(old*2)!==Math.floor(b.phase*2))stepSound();
   p.step=b.phase*TAU
@@ -6039,28 +6150,26 @@ const stepKeys={
  elbow:[.12,.02,0,.24,.63,.94,1,.95,.8,.69,.49,.28],
  hips:[-.46,.14,.62,.9,1,.82,.46,-.14,-.62,-.9,-1,-.82],
  bounce:[.74,.32,.04,0,.22,.59,.9,1],
- chin:[.14,.42,.26,.02,-.24,-.38,-.24,-.12],
- foot:[0,.09,.43,.84,1,.96,.78,.44,.17,.03,0],
- toe:[0,.18,.38,.42,.34,.15,-.15,-.65,-1]
+ chin:[.14,.42,.26,.02,-.24,-.38,-.24,-.12]
 };
 function footCurve(a,t){
  const z=clamp(t,0,1)*(a.length-1),i=Math.min(a.length-2,Math.floor(z)),u=z-i;
  const p=a[Math.max(0,i-1)],q=a[i],r=a[i+1],s=a[Math.min(a.length-1,i+2)];
  return q+.5*u*(r-p+u*(2*p-5*q+4*r-s+u*(3*(q-r)+s-p)))
 }
+function heroStride(load){return 127+57*load}
+function heroSupport(load){return .54-.10*load}
+function hipStroke(w,press,load){return 176.5-w*(3.25+press*(4.8+2.7*load))}
 function dioFoot(near){
  const b=dioGait,t=(b.phase+(near?0:.5))%1,w=b.weight;
- const stance=.5-.122*b.load-.055*Math.abs(b.dy),travel=(134+74*b.load)*stance/bodyScale;
- const carry=t>stance,u=carry?(t-stance)/(1-stance):0,v=Math.min(1,t/stance);
- // Constant ground velocity through plant. Match that velocity as the foot
- // rolls off the toe and again just before the opposite heel comes down.
- const k=u*(1-u),s=carry?u*u*(3-2*u)-.5-(1-stance)/stance*k*(1-2*u)/(1+6*k):.5-v;
- let x=(near?-8:8)+(near?-32:5)*(1-w)+s*travel*b.dx*w;
- let y=(near?1:-1)+s*travel*b.dy*w;
- const heel=.29+.13*b.load;
- let a=w*(carry?heel*(1-u)-.105*u+.47*(footCurve(stepKeys.toe,u)+u*u):
-   -.105*Math.max(0,1-v*4)**2+heel*Math.max(0,(v-.68)/.32)**2);
- if(b.dx<0)a*=1+1.48*b.dx;let lift=carry?Math.max(0,footCurve(stepKeys.foot,u))*(12+12*b.load)*w:0;
+ const stance=heroSupport(b.load),travel=heroStride(b.load)*stance/bodyScale;
+ const carry=t>stance,u=carry?(t-stance)/(1-stance):0,s=footRoll(t,stance);
+ // Only a small fraction of world depth projects along the leg on screen.
+ // Keep the sole fixed through support and roll onto the toe during recovery.
+ let x=(near?-7:7)+(near?-33:6)*(1-w)+s*travel*b.dx*w;
+ let y=(near?1:-1)+s*(15+4*b.load)*b.dy*w;
+ let a=footPitch(u)*w*(.2+.083*b.load)*b.dx;
+ let lift=footClear(u)*(10.5+8.5*b.load)*w;
  if(b.lastFeet){
   // The airborne foot settles first. The planted foot stays down until
   // weight has moved across the hips, then takes a final half step.
@@ -6074,7 +6183,7 @@ function dioFoot(near){
   const f=b.turnFeet[near?0:1],u=b.turn*b.turn*(3-2*b.turn);
   x+=(f.x-x)*u;y+=(f.y-y)*u;lift+=(f.lift-lift)*u;a+=(f.a-a)*u
  }
- const pivot=a>0?34:3,cs=Math.cos(a),sn=Math.sin(a);
+ const pivot=a>0?27:4,cs=Math.cos(a),sn=Math.sin(a);
  const ax=x+pivot*(1-cs)+23*sn,ay=y-lift-23*cs-pivot*sn;
  return {near,t,x,y,ax,ay,a,lift,carry}
 }
@@ -6117,8 +6226,9 @@ function dioPart(key,x,y,ox,oy,r=0,k=1){
  g.drawImage(b.a,b.x-ox,b.y-oy,b.w,b.h);g.restore()
 }
 function dioLink(key,x,y,ex,ey,bx,by,tx,ty){
- const r=Math.atan2(ey-y,ex-x)-Math.atan2(ty-by,tx-bx),k=Math.hypot(ex-x,ey-y)/(limbScale*Math.hypot(tx-bx,ty-by));
- dioPart(key,x,y,bx,by,r,k)
+ const b=dioBoneCache[key];
+ g.save();boneTo(x,y,(tx-bx)*limbScale,(ty-by)*limbScale,ex-x,ey-y);
+ g.scale(limbScale,limbScale);g.drawImage(b.a,b.x-bx,b.y-by,b.w,b.h);g.restore()
 }
 function dioContact(x,y,w,alpha){
  g.save();g.globalAlpha*=alpha;g.fillStyle='#211524';g.beginPath();g.ellipse(x,y,w,3.8,0,0,TAU);g.fill();g.restore()
@@ -6126,7 +6236,7 @@ function dioContact(x,y,w,alpha){
 const strideCanvas=document.createElement('canvas');strideCanvas.width=180;strideCanvas.height=240;
 const strideCtx=strideCanvas.getContext('2d');
 function dioSleeve(near,effort,w,twist){
- const t=dioGait.phase+(near?0:.5)+(.42-(.5-.122*effort-.055*Math.abs(dioGait.dy)))*.44;
+ const t=dioGait.phase+(near?0:.5)+(.48-heroSupport(effort))*.44;
  const a=strideCurve(stepKeys.shoulders,t),bend=strideCurve(stepKeys.elbow,t-.035);
  const weight=w*(.78+.22*dioGait.dx);
  const r=-(.185+.16*effort)*a*weight+.035*weight;
@@ -6138,26 +6248,8 @@ function dioSleeve(near,effort,w,twist){
  dioPart(near?'lowerLeft':'lowerRight',(ex-ox)*limbScale,(ey-oy)*limbScale,ex,ey,elbow);
  g.restore()
 }
-function dioStep(){
- const im=dioFrames.hero_walk_0?.im;
- if(!inkReady(im))return false;
- dioBones(im);
- const a=dioFoot(true),b=dioFoot(false),w=dioGait.weight,t=dioGait.phase;
- const effort=dioGait.load,twist=strideCurve(stepKeys.hips,t)*w,swing=Math.cos(t*TAU)*w;
- const L=69,R=87,phase=t*TAU,press=strideCurve(stepKeys.bounce,t*2);
- let hipTop=176.5-(5+press*(6+4*effort))*w;
- for(const f of [a,b]){
-  f.hx=(f.near?-14:15)+(f.near?-1:1)*swing*4;
-  f.hoff=(f.near?1:-1)*twist*2.7;
-  f.depth=f.y-(f.near?1:-1);f.ay-=f.depth;
-  const reach=Math.sqrt(Math.max(0,(L+R-.8)**2-(f.ax-f.hx)**2));
-  hipTop=Math.min(hipTop,reach-f.ay+f.hoff);
- }
- const parent=g,scale=.84;
- g=strideCtx;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,strideCanvas.width,strideCanvas.height);
- g.save();g.translate(90,188);g.scale(bodyScale*scale,bodyScale*scale);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='medium';
- for(const f of [a,b])dioContact(f.x+10,f.y,21,.44*(1-Math.min(1,f.lift/23)));
- function leg(f){
+function inkHeroLeg(f,hipTop,swing){
+  const L=69,R=87;
   const x=f.hx,y=-hipTop+f.hoff,dx=f.ax-x,dy=f.ay-y,d=Math.max(.1,Math.hypot(dx,dy));
   const u=(L*L-R*R+d*d)/(2*d),v=Math.sqrt(Math.max(0,L*L-u*u));
   // Project only the limb chain, keeping boot, kneecap and contact pivot rigid.
@@ -6173,6 +6265,26 @@ function dioStep(){
    dioPart('farKnee',kx,ky,266,578,.09*swing)
   }
  }
+function dioStep(){
+ const im=dioFrames.hero_walk_0?.im;
+ if(!inkReady(im))return false;
+ dioBones(im);
+ const a=dioFoot(true),b=dioFoot(false),w=dioGait.weight,t=dioGait.phase;
+ const effort=dioGait.load,twist=strideCurve(stepKeys.hips,t)*w,swing=Math.cos(t*TAU)*w;
+ const L=69,R=87,phase=t*TAU,press=strideCurve(stepKeys.bounce,t*2);
+ let hipTop=hipStroke(w,press,effort);
+ for(const f of [a,b]){
+  f.hx=(f.near?-14:15)+(f.near?-1:1)*swing*4;
+  f.hoff=(f.near?1:-1)*twist*2.7;
+  f.depth=f.y-(f.near?1:-1);f.ay-=f.depth;
+  const reach=Math.sqrt(Math.max(0,(L+R-.8)**2-(f.ax-f.hx)**2));
+  hipTop=Math.min(hipTop,reach-f.ay+f.hoff);
+ }
+ const parent=g,scale=.84;
+ g=strideCtx;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,strideCanvas.width,strideCanvas.height);
+ g.save();g.translate(90,188);g.scale(bodyScale*scale,bodyScale*scale);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='medium';
+ for(const f of [a,b])dioContact(f.x+10,f.y,21,.44*(1-Math.min(1,f.lift/23)));
+ const leg=f=>inkHeroLeg(f,hipTop,swing);
  const lean=-.072*bodyImpact()+(.046+.083*effort-.087*dioGait.brake+.024*twist+.028*(press-.5))*w;
  const sway=twist*2.32+dioGait.turn*2.7*w;
  const nod=.067*strideCurve(stepKeys.chin,t*2-.08)*w-.59*lean-.041*dioGait.turn*w;
@@ -6383,7 +6495,7 @@ function steelPose(t,side,aim,walking=false,wind=null){
  const aimTilt=clamp(.61+(focus?.pitch??pitch)*.28,.22,.93)*reach;
  let hipTop=176.5-(sink*(1-.38*w)+w*2.35+4.4*bob)/bodyScale;
  const gaitTwist=strideCurve(stepKeys.hips,dioGait.phase)*w;
- hipTop+=(176.5-5*w-bob*(6+4*dioGait.load)-hipTop)*join;
+ hipTop+=(hipStroke(w,w?bob/w:0,dioGait.load)-hipTop)*join;
  for(const f of [a,b]){
   f.hx=(f.near?-14:15)+x/bodyScale+(f.near?-1:1)*sway*(3+join);
   f.hoff=(f.near?1:-1)*((twist*1.6+.23*hip)*(1-join)+2.7*gaitTwist*join);
@@ -6493,7 +6605,7 @@ function mergeRun(P,k,body,brace){
  const sway=twist*2.32+dioGait.turn*2.7*w;
  function join(a,b,f=k){return a+(b-a)*f}
  function swing(near){
-  const u=t+(near?0:.5)+(.42-(.5-.122*effort-.055*Math.abs(dioGait.dy)))*.44;
+  const u=t+(near?0:.5)+(.48-heroSupport(effort))*.44;
   const weight=w*(.78+.22*dioGait.dx);
   const a=-(.185+.16*effort)*strideCurve(stepKeys.shoulders,u)*weight+.035*weight;
   const elbow=-weight*(.032+(.13+.24*effort)*strideCurve(stepKeys.elbow,u-.035));
@@ -6718,25 +6830,10 @@ function steelSleeve(P,back){
  sleevePiece('cuff',wx,wy,v,1.03,1.06)
 }
 function steelLower(P){
- const {a,b,sway,hipTop,rot}=P,L=69,R=87,swing=sway;
+ const {a,b,sway,hipTop,rot}=P,swing=sway;
  g.save();g.scale(bodyScale,bodyScale);
  for(const f of [a,b])dioContact(f.x+10,f.y,21,.44*(1-Math.min(1,f.lift/23)));
-  function leg(f){
-  const x=f.hx,y=-hipTop+f.hoff,dx=f.ax-x,dy=f.ay-y,d=Math.max(.1,Math.hypot(dx,dy));
-  const u=(L*L-R*R+d*d)/(2*d),v=Math.sqrt(Math.max(0,L*L-u*u));
-  // Project only the limb chain, keeping boot, kneecap and contact pivot rigid.
-  const kx=x+(dx*u+dy*v)/d,ky=y+(dy*u-dx*v)/d+f.depth*(L/(L+R)),ay=f.ay+f.depth;
-  dioPart('boot',f.ax,ay,237,785,f.a);
-  if(f.near){
-   dioLink('nearShin',kx,ky,f.ax,ay,155,578,84,790);
-   dioLink('nearThigh',x,y,kx,ky,179,411,155,578);
-   dioPart('nearKnee',kx,ky,155,578,.12*swing)
-  }else{
-   dioLink('farShin',kx,ky,f.ax,ay,266,578,237,785);
-   dioLink('farThigh',x,y,kx,ky,253,411,266,578);
-   dioPart('farKnee',kx,ky,266,578,.09*swing)
-  }
- }
+  const leg=f=>inkHeroLeg(f,hipTop,swing);
 
  leg(b);dioPart('pelvis',P.x/bodyScale,-hipTop,210,411,.24*rot-P.flex[0]*.009);
  leg(a);g.restore()

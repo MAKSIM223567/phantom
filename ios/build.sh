@@ -12,6 +12,7 @@ build_app() {
     -sdk "$sdk" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
     CONFIGURATION_BUILD_DIR="$output" OBJROOT="$staging/objects-$sdk" SYMROOT="$staging/products-$sdk" build
 }
+if [[ "${1:-}" != simulator ]]; then
 mkdir "$staging/Payload"
 build_app iphoneos "$staging/Payload"
 app="$staging/Payload/PHANTOM.app"
@@ -25,14 +26,18 @@ test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = i
 mv "$staging/PHANTOM.ipa" build/PHANTOM.ipa
 unzip -tq build/PHANTOM.ipa
 shasum -a 256 build/PHANTOM.ipa
-if [[ "${GITHUB_ACTIONS:-}" == true || "${SMOKE:-0}" == 1 ]]; then
+fi
+if [[ "${1:-}" == simulator || "${SMOKE:-0}" == 1 ]]; then
   runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in reversed(json.load(sys.stdin)["runtimes"]) if r["isAvailable"] and "iOS-" in r["identifier"]))')
   id=$(xcrun simctl create "PHANTOM test" 'com.apple.CoreSimulator.SimDeviceType.iPhone-14' "$runtime")
   trap 'xcrun simctl delete "$id" >/dev/null || true' EXIT
+  echo "Booting $runtime on $id"
   xcrun simctl boot "$id"
   build_app iphonesimulator "$staging/sim"
   codesign --force --sign - "$staging/sim/PHANTOM.app"
+  echo "Waiting for SpringBoard"
   xcrun simctl bootstatus "$id" -b
+  echo "Installing simulator build"
   xcrun simctl install "$id" "$staging/sim/PHANTOM.app"
   bundle=io.github.maksim223567.phantom
   xcrun simctl launch "$id" "$bundle" --smoke

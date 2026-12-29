@@ -31,7 +31,9 @@ unzip -tq build/PHANTOM.ipa
 shasum -a 256 build/PHANTOM.ipa
 fi
 if [[ "${1:-}" == simulator || "${SMOKE:-0}" == 1 ]]; then
-  runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in reversed(json.load(sys.stdin)["runtimes"]) if r["isAvailable"] and "iOS-" in r["identifier"]))')
+  runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys
+all_ios=[r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and "iOS-" in r["identifier"]]
+print(next((x for x in reversed(all_ios) if "iOS-18-" in x), all_ios[-1]))')
   id=$(xcrun simctl create "PHANTOM test" 'com.apple.CoreSimulator.SimDeviceType.iPhone-14' "$runtime")
   trap 'xcrun simctl delete "$id" >/dev/null || true' EXIT
   echo "Booting $runtime on $id"

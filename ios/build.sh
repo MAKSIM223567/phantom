@@ -72,7 +72,7 @@ k="world-requiem-2d-v1"
 assert len(profile)==7 and json.loads(profile[k])['coins']==8642 and json.loads(profile[k])['run']['wave']==8
 assert all(json.loads(profile[k+'-slot-'+str(i)])['save']['coins']==8642 for i in range(1,6))
 PY
-    echo "PASS iPhone 14 $runtime boot $expected / 930 NPCs / profile / 5 slots"
+    echo "PASS iPhone 14 $runtime boot $expected / 930 NPCs / profile / 5 slots / 50 arenas / 5 atlas tabs"
   }
   launch_test bundle
   for i in {1..115}; do [[ -s "$data/staged.ok" ]] && break; sleep 1; done

@@ -253,7 +253,37 @@ final class Game: UIViewController, WKNavigationDelegate, UIDocumentPickerDelega
                 #if targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains("--smoke") {
                     let source=patches.runningPack == nil ? "bundle" : "cache"
-                    try (source+"-"+String(count)).write(to:folder.appendingPathComponent("boot.ok"),atomically:true,encoding:.utf8)
+                    let resultURL = folder.appendingPathComponent("boot.ok")
+                    let probe = """
+                    (() => {
+                      let by = k=>document.getElementById(k);
+                      by('menusettings').click();
+                      by('tourOpen').click();
+                      const tabs=()=>by('tourTabs').querySelectorAll('button');
+                      const cards=()=>by('tourCards').querySelectorAll('button');
+                      if(tabs().length!==5 || by('tourPanel').offsetWidth<1)return 'missing';
+                      let ids=new Set();
+                      for(let i=0;i<5;i++){
+                        tabs()[i].click();
+                        for(let card of cards()){
+                          if(card.clientWidth<1 || card.scrollWidth>card.clientWidth+1)return 'layout';
+                          ids.add(card.querySelector('b').textContent);
+                        }
+                      }
+                      if(ids.size!==50)return 'count';
+                      const last=cards()[cards().length-1];last.click();
+                      if(!by('arenaValue').textContent.includes('Патагония')) return 'pick';
+                      by('tourOpen').click();by('tourRandom').click();
+                      if(!by('arenaValue').textContent.includes('Случайная'))return 'random';
+                      by('closesettings').click();
+                      return 'ok';
+                    })()
+                    """
+                    web.evaluateJavaScript(probe) { result, error in
+                        let status = (result as? String) ?? "javascript-error"
+                        let marker = status == "ok" ? (source+"-"+String(count)) : ("atlas-"+status)
+                        try? marker.write(to:resultURL,atomically:true,encoding:.utf8)
+                    }
                 }
                 #endif
                 if !checked { autoCheck() }

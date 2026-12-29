@@ -36,6 +36,7 @@ def integrate(app):
         html=once(html,'v5.6.22','iOS · '+version)
         assert 'src="http' not in html and 'href="http' not in html
     else:
+        html=html.replace('5.6.22',version)
         html=once(html,'primeSceneAssets().catch(', (ios/'export.js').read_text('utf-8')+'\nprimeSceneAssets().catch(')
     return html
 if '--exporter' in sys.argv:

@@ -1957,6 +1957,7 @@ function setArena(i,relocate=true,record=true){if(save.mode==='duel')i=0;arenaIn
 function notice(msg){$('contract').textContent=msg;npcNoticeUntil=clock+4;}
 // Only the player's own knives use this optional section. Store foe serial numbers
 // instead of references so a piercing blade cannot damage the same target twice.
+const bladeSaveLimit=1536;
 function keepBlades(){
  if(!shots.length||invasion)return [];
  const saved=[];
@@ -1966,14 +1967,14 @@ function keepBlades(){
   saved.push({x:b.x,y:b.y,vx:b.vx,vy:b.vy,t:b.t,travelled:b.travelled,cast:b.ricochet?b.parentCast:b.cast,ricochet:!!b.ricochet,special:!!b.special,pierce:b.pierce||0,
    recalled:!!b.recalled,cut:b.pkCut||0,arc:b.pkArc||0,hit:[...b.hitIds].filter(e=>e.hp>0).map(e=>e.serial),
    mount:[r.ox,r.oy,r.theta,r.z,r.depth,r.dist,r.side,r.pos,r.backStart||0],cold:r.cold});
-  if(saved.length>=320)break
+  if(saved.length>=bladeSaveLimit)break
  }
  return saved
 }
 function resumeBlades(list,state){
  if(!Array.isArray(list)||!list.length||invasion)return;
  const actors=new Map(foes.map(e=>[e.serial,e]));
- for(const v of list.slice(0,320)){
+ for(const v of list.slice(0,bladeSaveLimit)){
   if(!v||!Number.isSafeInteger(v.cast)||v.cast<1||v.cast>pk.knifeCast||
    ![v.x,v.y,v.t,v.vx,v.vy,v.travelled].every(Number.isFinite)||v.t<=0||v.t>12||
    v.x< -30||v.x>WORLD+30||v.y<140||v.y>H+30||v.travelled<0||v.travelled>12000||
@@ -1994,6 +1995,7 @@ function resumeBlades(list,state){
   const old=state?.[cast];
   pk.castStates[cast]={hit:!!old?.hit,refund:!!old?.refund,trap:!!old?.trap}
  }
+ if(freeze)groupStoppedBlades()
 }
 function bladeMapChange(ratio){
  relocateField(ratio);
@@ -2476,7 +2478,7 @@ function perkKnifeHit(b,e,kd){if(b.cast!==undefined){const current=pk.castStates
  }
  return kd*(b.travelled>150?1+.07*lvl('knifeEdge'):1)
 }
-function perkKnifeCross(b,bx,by){if(b.enemy||b.reflected)return;let n=Math.ceil(lvl('knifeJet')/5),ref=b.special?lvl('knifeArc'):0;if(!n&&!ref)return;for(let a of shots){if(!a.enemy||a.t<=0||segmentDistance(a.x,a.y,bx,by,b.x,b.y)>18)continue;if(ref>(b.pkArc||0)){b.pkArc=(b.pkArc||0)+1;a.enemy=false;a.reflected=true;a.vx=-a.vx;a.vy=-a.vy;a.hitIds=new Set();a.t=Math.max(.65,a.t);a.splitAt=a.returnAt=0;}else if(n>(b.pkCut||0)){b.pkCut=(b.pkCut||0)+1;a.t=0}else break}}
+function perkKnifeCross(b,bx,by,tx=b.x,ty=b.y){if(b.enemy||b.reflected)return;let n=Math.ceil(lvl('knifeJet')/5),ref=b.special?lvl('knifeArc'):0;if(!n&&!ref)return;for(let a of shots){if(!a.enemy||a.t<=0||segmentDistance(a.x,a.y,bx,by,tx,ty)>18)continue;if(ref>(b.pkArc||0)){b.pkArc=(b.pkArc||0)+1;a.enemy=false;a.reflected=true;a.vx=-a.vx;a.vy=-a.vy;a.hitIds=new Set();a.t=Math.max(.65,a.t);a.splitAt=a.returnAt=0;}else if(n>(b.pkCut||0)){b.pkCut=(b.pkCut||0)+1;a.t=0}else break}}
 function perkMissCheck(){let casts=Object.keys(pk.castStates);if(!casts.length)return;const active=new Set();for(const b of shots)if(!b.enemy&&b.t>0&&b.cast!==undefined)active.add(b.cast);for(let key of casts){let cast=Number(key),state=pk.castStates[key];if(active.has(cast))continue;if(!state.hit&&lvl('knifeMiss'))knifeCD*=1-.06*lvl('knifeMiss');delete pk.castStates[key]}}
 function perkTimeStart(){if(lvl('timeSeal'))for(let e of pkNearby(p,220).filter(e=>e.wind>0).sort((a,b)=>D(a,p)-D(b,p)).slice(0,lvl('timeSeal'))){e.wind=0;e.cd=Math.max(e.cd,.8)}
  playerSlow*=1-.2*lvl('timeClean');plagueUntil=clock+Math.max(0,plagueUntil-clock)*(1-.2*lvl('timeClean'));dashCD*=1-.08*lvl('timeDashCharge');
@@ -4534,7 +4536,7 @@ function resumeTime(){
  returnExtent=k<.22?.10*Math.pow(k/.22,2):.10+.90*(1-Math.pow(1-(k-.22)/.78,1.65));
  if(k>=1)origin={x:p.x-p.face*28,y:p.y-105};
  freeze=0;
- for(const b of shots)if(b.steel){b.steel.cold=true;b.steel.trailFrom=b.travelled||0}
+ for(const b of shots)if(b.steel){b.steel.cold=true;b.steel.hidden=false;b.steel.stack=0;b.steel.trailFrom=b.travelled||0}
  const activeRaid=raidBoss();if(activeRaid)activeRaid.raidImmune=0;cd=Math.max(returnDuration,Math.max(3,10-.5*lvl('regen'))*(1-.03*lvl('timeFlow')));cd=Math.max(returnDuration,cd*(1-.05*lvl('stopEarly')*unused));perkTimeExit(unused);phase='return';phaseAge=0;ring=0;stopForward();healToBase(freezeKills*lvl('stopDrain'));freezeKills=0;for(let e of foes){if(e.hp>0){applyStopDaze(e);if(markedDamage.has(e)&&lvl('stopMark'))damage(e,markedDamage.get(e)*.04*lvl('stopMark'), 'echo')}}markedDamage.clear();if(lvl('stopMine'))for(let m of mines){m.armAt=Math.max(m.armAt||.65,m.age)+.2*lvl('stopMine');m.life=Math.max(m.life,m.armAt+1)}if(lvl('stopRebound')){let targets=shots.filter(b=>b.enemy&&b.t>0).sort((a,b)=>D(a,p)-D(b,p)).slice(0,lvl('stopRebound'));for(let b of targets){b.enemy=false;b.reflected=true;b.vx=-b.vx;b.vy=-b.vy;b.t=Math.max(b.t,.65);b.hitIds=new Set();b.pierce=0;b.returnAt=b.splitAt=0}}if(lvl('stopGuard'))inv=Math.max(inv,.04*lvl('stopGuard'));playReverse();
  const winding=foes.find(e=>e.hp>0&&e.jWindup>0);
  if(winding)jotTimePlay(0,JOT_WINDUP-winding.jWindup);
@@ -4562,6 +4564,7 @@ function activateFreeze(){
  if(freeze>0)return;
  phase='frozen';phaseAge=0;ring=-1;cd=0;jotReturn=null;
  for(const b of shots)if(b.steel&&b.t>0)b.steel.cold=true;
+ groupStoppedBlades();
  for(const e of foes)e.heldFlash=e.flash||0;
 
  freeze=freezeTotal=5+lvl('time');raidStartStop();perkTimeStart();stopExtra=0;freezeKills=0;markedDamage.clear();if(lvl('stopClear')){let remove=new Set(shots.filter(b=>b.enemy).sort((a,b)=>D(a,p)-D(b,p)).slice(0,lvl('stopClear')*5));shots=shots.filter(b=>!remove.has(b))}healToBase(10*lvl('timeRecovery')+4*lvl('chronoHeal'));if(lvl('chronoImpact'))for(let e of foes)if(D(p,e)<160)damage(e,18*lvl('chronoImpact'),'time');if(lvl('pulse'))for(let e of foes)if(D(p,e)<210+12*lvl('widePulse'))damage(e,22*lvl('pulse'));jotSilence();jotTimeQuiet();vibrate(30);hud(true);updateTimeStatus()}function nearest(){let best=null,dist=Infinity;for(let e of foes){if(e.hp<=0)continue;let d=(e.x-p.x)**2+(e.y-p.y)**2;if(d<dist){best=e;dist=d}}return best}// A released first punch survives the gap between two animation frames.
@@ -4647,7 +4650,7 @@ function knifeReleaseAim(speed){
    tx=clamp(tx+vx*t,25,WORLD-25);ty=clamp(ty+vy*t,184,414)
   }
  }
- if(Math.abs(tx-p.x)>1)throwFace=Math.sign(tx-p.x);
+ if(Math.abs(tx-p.x)>1||(ty===p.y&&tx!==p.x))throwFace=Math.sign(tx-p.x);
  const x=p.x+clamp(.58*(tx-p.x),-68,68);
  throwAngle=tx===x&&ty===p.y?(throwFace>0?0:Math.PI):Math.atan2(ty-p.y,tx-x);
  p.face=throwFace;
@@ -4672,6 +4675,7 @@ function releaseKnives(){
  }
  launch(count+wings,false);launch(rear,true);
  bindBlades(first,aim);
+ if(freeze)groupStoppedBlades();
  if(Math.random()<.05*lvl('knifeReserve'))knifeCD*=.5;
  playKnifeSound()
 }
@@ -5072,7 +5076,15 @@ if(!k.raid&&waveRule(wave)===1)factor*=1-.11*(standardBattle()?pacing().mod:1);l
 function enemyShot(e,a,v,dmg,t=3,slow=false){if(enemyShotCount>=Math.min(170,80+activeCap()))return;enemyShotCount++;v*=1.28*(standardBattle()?pacing().speed:1)*(waveRule(wave)===3?1.20:1);shots.push({x:e.x,y:e.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t,enemy:true,dmg,kind:e.kind,slow,paint:e.kind==='healer'?5:inkElement(e.kind,e.wildAttack||e.raidAttack||e.attackRole||kinds[e.kind]?.role,slow)})}
 function segmentDistance(px,py,x,y,tx,ty){let dx=tx-x,dy=ty-y,k=clamp(((px-x)*dx+(py-y)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(px-x-k*dx,py-y-k*dy)}
 function impactTime(px,py,x,y,tx,ty,r){let dx=tx-x,dy=ty-y,ox=x-px,oy=y-py,a=dx*dx+dy*dy,c=ox*ox+oy*oy-r*r;if(c<=0)return 0;if(a<1e-10)return Infinity;let b=ox*dx+oy*dy,disc=b*b-a*c;if(disc<0)return Infinity;let t=(-b-Math.sqrt(disc))/a;return t>=0&&t<=1?t:Infinity}
-function knifeHits(b,bx,by){if(!b.reflected&&lvl('bladeHarvest')){let r=12+4*lvl('bladeHarvest');for(let m of mines)if(!m.done&&segmentDistance(m.x,m.y,bx,by,b.x,b.y)<r){m.done=true;burst(m.x,m.y-15,'#a6d9ea',5)}mines=mines.filter(m=>!m.done)}let hits=[];for(let e of foes){if(e.hp<=0||b.hitIds?.has(e))continue;let t=impactTime(e.x,e.y,bx,by,b.x,b.y,20*kinds[e.kind].size);if(Number.isFinite(t))hits.push({e,t})}if(hits.length>1)hits.sort((a,b)=>a.t-b.t);for(let {e,t} of hits){if(e.hp<=0)continue;b.hitIds?.add(e);if(b.reflected){damage(e,b.dmg,'reflected');b.t=0;break}let kd=27*(1+.20*lvl('blade'))*(b.steel?.cold?1+.12*lvl('freezePower'):1);kd=perkKnifeHit(b,e,kd);damage(e,kd,'knife',{b,remaining:(1-t)*Math.hypot(b.x-bx,b.y-by)});if(dead)return;if(e.hp>0){if(!bossKind(e.kind)&&Math.random()<.06*lvl('knifePin'))e.pinUntil=enemyClock+.8;if(rangedKind(e)&&Math.random()<.05*lvl('knifeDisarm'))e.disarmUntil=enemyClock+2;if(lvl('bleed')){e.bleed=3;e.bleedDps=kd*.03*lvl('bleed')}if(lvl('knifeSlow'))e.slowUntil=Math.max(e.slowUntil||0,enemyClock+1.8)}if(lvl('knifeBurst'))for(let a of foes)if(a!==e&&a.hp>0&&D(a,e)<38)damage(a,kd*.04*lvl('knifeBurst'),'splash');if(!b.ricochet&&Math.random()<.08*lvl('ricochet')){let target=foes.find(a=>a.hp>0&&a!==e&&!b.hitIds.has(a)&&D(a,e)<160);if(target){let aa=Math.atan2(target.y-e.y,target.x-e.x),v=Math.hypot(b.vx,b.vy);shots.push(bounceBlade({x:e.x,y:e.y,vx:Math.cos(aa)*v,vy:Math.sin(aa)*v,t:.55,enemy:false,pierce:0,hitIds:new Set(b.hitIds),ricochet:true,recalled:true},b,e,target))}}if(impactClock<=0){bladeSound(true);impactClock=.055}burst(bx+(b.x-bx)*t,by+(b.y-by)*t-clamp(.53*inkMeasure(e.kind)*actorDepth(e.y),38,118),'#d7eaff',4);if(b.pierce>0)b.pierce--;else{if(!b.recalled&&Math.random()<.05*lvl('knifeRecall')){returnBlade(b);b.recalled=true;b.vx=-b.vx;b.vy=-b.vy;b.t=.7}else b.t=0;break}}}
+function knifeHits(b,bx,by){
+ const r=b.steel,step=Math.hypot(b.x-bx,b.y-by);
+ const lead=r?32*r.z/r.speed:0,dx=b.vx*lead,dy=b.vy*lead;
+ const tx=b.x+dx,ty=b.y+dy;
+ // Cover the grip through the tip on the first step, even at point blank.
+ // Subsequent sweeps follow the edge. Stopped time never enters this path.
+ if(r&&b.travelled-(r.backStart||0)>step+1e-6){bx+=dx;by+=dy}
+ perkKnifeCross(b,bx,by,tx,ty);
+ if(!b.reflected&&lvl('bladeHarvest')){let r=12+4*lvl('bladeHarvest');for(let m of mines)if(!m.done&&segmentDistance(m.x,m.y,bx,by,tx,ty)<r){m.done=true;burst(m.x,m.y-15,'#a6d9ea',5)}mines=mines.filter(m=>!m.done)}let hits=[];for(let e of foes){if(e.hp<=0||b.hitIds?.has(e))continue;let t=impactTime(e.x,e.y,bx,by,tx,ty,20*kinds[e.kind].size);if(Number.isFinite(t))hits.push({e,t})}if(hits.length>1)hits.sort((a,b)=>a.t-b.t);for(let {e,t} of hits){if(e.hp<=0)continue;b.hitIds?.add(e);if(b.reflected){damage(e,b.dmg,'reflected');b.t=0;break}let kd=27*(1+.20*lvl('blade'))*(b.steel?.cold?1+.12*lvl('freezePower'):1);kd=perkKnifeHit(b,e,kd);damage(e,kd,'knife',{b,remaining:Math.min(step,(1-t)*Math.hypot(tx-bx,ty-by))});if(dead)return;if(e.hp>0){if(!bossKind(e.kind)&&Math.random()<.06*lvl('knifePin'))e.pinUntil=enemyClock+.8;if(rangedKind(e)&&Math.random()<.05*lvl('knifeDisarm'))e.disarmUntil=enemyClock+2;if(lvl('bleed')){e.bleed=3;e.bleedDps=kd*.03*lvl('bleed')}if(lvl('knifeSlow'))e.slowUntil=Math.max(e.slowUntil||0,enemyClock+1.8)}if(lvl('knifeBurst'))for(let a of foes)if(a!==e&&a.hp>0&&D(a,e)<38)damage(a,kd*.04*lvl('knifeBurst'),'splash');if(!b.ricochet&&Math.random()<.08*lvl('ricochet')){let target=foes.find(a=>a.hp>0&&a!==e&&!b.hitIds.has(a)&&D(a,e)<160);if(target){let aa=Math.atan2(target.y-e.y,target.x-e.x),v=Math.hypot(b.vx,b.vy);shots.push(bounceBlade({x:e.x,y:e.y,vx:Math.cos(aa)*v,vy:Math.sin(aa)*v,t:.55,enemy:false,pierce:0,hitIds:new Set(b.hitIds),ricochet:true,recalled:true},b,e,target))}}if(impactClock<=0){bladeSound(true);impactClock=.055}burst(bx+(tx-bx)*t,by+(ty-by)*t-clamp(.53*inkMeasure(e.kind)*actorDepth(e.y),38,118),'#d7eaff',4);if(b.pierce>0)b.pierce--;else{if(!b.recalled&&Math.random()<.05*lvl('knifeRecall')){returnBlade(b);b.recalled=true;b.vx=-b.vx;b.vy=-b.vy;b.t=.7}else b.t=0;break}}}
 const medicRoles=new Set(['heal','repair','warder','wardPulse','puppetTether']);
 function combatMedic(e){
  const k=kinds[e.kind];
@@ -5110,7 +5122,8 @@ function bladeThreat(e,horizon,radius){
  for(const b of shots){
   if(b.enemy||b.t<=0)continue;
   const speed2=b.vx*b.vx+b.vy*b.vy;if(speed2<1)continue;
-  const x=e.x-b.x,y=e.y-b.y,t=(x*b.vx+y*b.vy)/speed2;
+  const lead=b.steel?32*b.steel.z/b.steel.speed:0;
+  const x=e.x-b.x-lead*b.vx,y=e.y-b.y-lead*b.vy,t=(x*b.vx+y*b.vy)/speed2;
   if(t<=0||t>=when||t>b.t)continue;
   const dx=x-t*b.vx,dy=y-t*b.vy;
   if(dx*dx+dy*dy>radius*radius)continue;
@@ -5309,7 +5322,7 @@ if(crowdReserve){let side=e.serial%2?1:-1,offset=220+((e.serial*47)%360),tx=clam
 // steer away from walls and crowd; smooth velocity to avoid animation jitter
 if((e.x<45&&vx<0)||(e.x>WORLD-45&&vx>0))vx=0;if((e.y<Math.min(394,Math.max(189,150*kind.size+48))&&vy<0)||(e.y>409&&vy>0))vy=0;let steer=1-Math.exp(-dt*12);e.aiVX=(e.aiVX||0)+(vx-(e.aiVX||0))*steer;e.aiVY=(e.aiVY||0)+(vy-(e.aiVY||0))*steer;vx=e.aiVX;vy=e.aiVY;let len=Math.hypot(vx,vy);if(len>.03){let speed=kind.speed*56*(standardBattle()?pacing().speed:1)*(waveRule(wave)===2?1+.16*(standardBattle()?pacing().mod:1):1)*(1+Math.min(1.35,(wave-1)*.05))*tacticalSpeed*(e.pinUntil>enemyClock?0:1)*(e.slowUntil>enemyClock?Math.min(1-.04*lvl('knifeSlow'),e.pkSlowFactor||1):1)*championMobility(e)*(role==='rush'&&e.cd<.35?1.4:1),ox=e.x,oy=e.y;e.x=clamp(e.x+vx/Math.max(1,len)*speed*dt,25,WORLD-25);e.y=clamp(e.y+vy/Math.max(1,len)*speed*dt,Math.min(390,Math.max(184,150*kind.size+44)),414);let moved=Math.hypot(e.x-ox,e.y-oy),oldStep=e.step;stepActor(e,e.x-ox,e.y-oy,dt);e.blend=clamp(e.blend+(moved>.05?dt*5:-dt*8),0,1);if(moved>.05&&Math.floor(oldStep/Math.PI)!==Math.floor(e.step/Math.PI)&&d<300&&stepBudget<1){stepSound(true,(e.x-p.x)/260,d,kind.size>1.3);stepBudget++}}else e.blend=Math.max(0,e.blend-dt*6);if(Math.abs(x)>5)e.face=Math.sign(x)
 }separationClock+=dt;if(separationClock>=1/(foes.length>140?12:foes.length>60?18:24)){let pass=Math.min(foes.length>60?3.5:2,separationClock*60);separationClock=0;hordeSeparation++;separateActors(pass)}}
-if(!freeze&&shotStep>1e-10)for(let volley=shots,iShot=0,limit=volley.length;iShot<limit;iShot++){let b=volley[iShot];if(b.t<=0)continue;if(b.returnAt&&b.t<=b.returnAt){b.returnAt=0;b.vx=-b.vx;b.vy=-b.vy}if(b.enemy&&b.wildSplit&&b.t<=1.4){b.wildSplit=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])wildShot(b,a+q,220,b.dmg*.55,1.3,{poison:b.wildPoison})}if(b.splitAt&&b.t<=b.splitAt){b.splitAt=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])enemyShot(b,a+q,240,b.dmg*.7,1.6)}let bx=b.x,by=b.y,travel=Math.min(b.cast===fresh?flight:dt,b.t,shotStep);if(travel<=0)continue;b.x+=b.vx*travel;b.y+=b.vy*travel;b.t-=travel;if(b.enemy){if(segmentDistance(p.x,p.y,bx,by,b.x,b.y)<19){b.t=0;if(hurt(b.dmg,true)){if(b.slow)playerSlow=Math.max(playerSlow,2.2*(1-.04*lvl('resilience')));wildShotHit(b)}if(dead)return}}else{b.travelled=(b.travelled||0)+Math.hypot(b.x-bx,b.y-by);perkKnifeCross(b,bx,by);knifeHits(b,bx,by);if(dead)return}}let nShots=0;
+if(!freeze&&shotStep>1e-10)for(let volley=shots,iShot=0,limit=volley.length;iShot<limit;iShot++){let b=volley[iShot];if(b.t<=0)continue;if(b.returnAt&&b.t<=b.returnAt){b.returnAt=0;b.vx=-b.vx;b.vy=-b.vy}if(b.enemy&&b.wildSplit&&b.t<=1.4){b.wildSplit=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])wildShot(b,a+q,220,b.dmg*.55,1.3,{poison:b.wildPoison})}if(b.splitAt&&b.t<=b.splitAt){b.splitAt=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])enemyShot(b,a+q,240,b.dmg*.7,1.6)}let bx=b.x,by=b.y,travel=Math.min(b.cast===fresh?flight:dt,b.t,shotStep);if(travel<=0)continue;b.x+=b.vx*travel;b.y+=b.vy*travel;b.t-=travel;if(b.enemy){if(segmentDistance(p.x,p.y,bx,by,b.x,b.y)<19){b.t=0;if(hurt(b.dmg,true)){if(b.slow)playerSlow=Math.max(playerSlow,2.2*(1-.04*lvl('resilience')));wildShotHit(b)}if(dead)return}}else{b.travelled=(b.travelled||0)+Math.hypot(b.x-bx,b.y-by);knifeHits(b,bx,by);if(dead)return}}let nShots=0;
  for(const b of shots)if(b.t>0&&b.x>-30&&b.x<WORLD+30&&b.y>140&&b.y<H+30)shots[nShots++]=b;
  shots.length=nShots;perkMissCheck();ac=0;if(heldAttack&&atk<=0)attack();if(atk>0){if(!heldAttack&&!mudaOpening&&elapsed>=tapThrough)endBarrage();hit-=dt;if(atk>0&&(heldAttack||mudaOpening)&&hit<=1e-8){if(lvl('mudaParry')){let n=lvl('mudaParry')-(pk.mudaParried||0);if(n>0)for(let b of shots)if(n>0&&b.enemy&&b.t>0&&D(p,b)<65&&(b.x-p.x)*p.face>=-8){b.t=0;n--;pk.mudaParried=(pk.mudaParried||0)+1}}let twPeriod=.13/(1+.10*lvl('rush')+.05*lvl('frenzy')+(elapsed-pk.mudaStart>1.5?.05*lvl('mudaSpeed'):0));if(mudaOpening&&nextMudaAt<=elapsed-dt+1e-8)hit=0;
  hit+=twPeriod;nextMudaAt=elapsed+hit;tapThrough=elapsed+Math.min(.11,twPeriod);twStrike(twPeriod);
@@ -6257,7 +6270,8 @@ function sightLine(e){
  const lift=clamp(inkMeasure(e.kind)*actorDepth(e.y)*.53,38,118);
  const pitch=Math.atan2(dy+145*actorDepth(p.y)-lift,x+12);
  const near=1-bladeSmooth(12,155,x),tight=1-bladeSmooth(55,235,Math.hypot(x,dy));
- return {pitch,near,tight}
+ const offset=Math.min(.58*x,68);
+ return {pitch,near,tight,offset,heading:Math.atan2(dy,x-offset)}
 }
 function steelStride(t,side,moving,wind){
  const walk=moving&&dioGait.active,w=walk?dioGait.weight:0;
@@ -6320,13 +6334,27 @@ function steelPose(t,side,aim,walking=false,wind=null){
  const rot=(lean+.33*spine)*bladeRad+.033*w-.025*sway,co=Math.cos(rot),sn=Math.sin(rot);
  const shoulderX=sx-.27*shoulder,shoulderY=sy-1.6*thrust;
  const nx=x+shoulderX*co-shoulderY*sn,ny=y+shoulderX*sn+shoulderY*co;
- const u=rot1*bladeRad+aimTilt*.84+.26*close,v=(rot2+7*idle)*bladeRad+aimTilt*1.11-.09*tight;
+ let u=rot1*bladeRad+aimTilt*.84+.26*close,v=(rot2+7*idle)*bladeRad+aimTilt*1.11-.09*tight;
  const l1=(len1-1.8*idle)*(1-.39*close),l2=(len2-2*idle)*(1-.23*close);
- const ex=nx+l1*Math.cos(u),ey=ny+l1*Math.sin(u);
- const wx=ex+l2*Math.cos(v),wy=ey+l2*Math.sin(v);
  const snap=bladeSmooth(.120,.141,t)*(1-bladeSmooth(.141,.15,t));
  const windPalm=(rot3-5.8*snap)*bladeRad+aimTilt*1.24;
- const palm=windPalm+(clamp(pitch,-1.23,1.23)-windPalm)*bladeSmooth(.117,.15,t)*(1-bladeSmooth(.151,.24,t));
+ const heading=focus?.heading??pitch;
+ const palm=windPalm+(heading-windPalm)*bladeSmooth(.113,.15,t)*(1-bladeSmooth(.158,.24,t));
+ // Fold the elbow on short and vertical throws. Match the grip to the
+ // launch line before detachment, keeping both segment lengths intact.
+ if(focus){
+  const k=(1-bladeSmooth(46,68,focus.offset))*bladeSmooth(.092,castFire,t)*(1-bladeSmooth(.166,.313,t));
+  if(k>0){
+   const dx=focus.offset/actorDepth(p.y)-10.5*Math.cos(heading)-nx;
+   const dy=-119+.5*Math.sin(heading)-ny;
+   const axis=Math.atan2(dy,dx),d=clamp(Math.hypot(dx,dy),Math.abs(l1-l2)+.01,l1+l2-.01);
+   const elbow=Math.acos(clamp((l1*l1+d*d-l2*l2)/(2*l1*d),-1,1));
+   const wrist=Math.acos(clamp((l2*l2+d*d-l1*l1)/(2*l2*d),-1,1));
+   u+=(axis+elbow-u)*k;v+=(axis-wrist-v)*k
+  }
+ }
+ const ex=nx+l1*Math.cos(u),ey=ny+l1*Math.sin(u);
+ const wx=ex+l2*Math.cos(v),wy=ey+l2*Math.sin(v);
  const hx=wx+10.5*Math.cos(palm),hy=wy+10.5*Math.sin(palm);
  const ay=-39-twist*4;
  const fx=x+farX*co-ay*sn,fy=y+farX*sn+ay*co;
@@ -6388,7 +6416,7 @@ function trackThrow(){
  const e=nearest();
  if(e){
   const x=e.x-p.x;
-  if(Math.abs(x)>1)throwFace=x<0?-1:1;
+  if(Math.abs(x)>1||(e.y===p.y&&x!==0))throwFace=x<0?-1:1;
   throwAngle=Math.atan2(e.y-p.y,x);
   bladeSight=sightLine(e)
  }
@@ -6764,25 +6792,29 @@ function fanInHand(P,count,cold){
 // once, never again from the player or the target after a throw.
 function placeSteel(r,P,z){
  const rear=r.behind;
- r.ox=rear?0:clamp((P.hx*z-68)*P.side,-13,13);
- r.oy=clamp((rear?P.ty:P.hy)*z,-124*z,-75*z);
+ r.ox=rear?0:P.hx*z*P.side-r.gripX;
+ r.oy=rear?clamp(P.ty*z,-124*z,-75*z):P.hy*z;
  r.z=.94*z
 }
-function bladeDeparture(b,P,scale,dist,height,pos,cold,back=false){
+function bladeDeparture(b,P,scale,dist,height,pos,cold,back=false,gripX=68*P.side){
  const speed=Math.hypot(b.vx,b.vy);
  const r=b.steel={theta:Math.atan2(b.vy,b.vx),depth:height,dist:clamp(dist,28,448),
-  speed,cold,side:P.side,pos,behind:back};
+  speed,cold,side:P.side,pos,behind:back,gripX};
  placeSteel(r,P,scale)
 }
 function bindBlades(start,aim){
  const target=nearest();bladeSight=sightLine(target);
+ if(bladeSight){
+  bladeSight.offset=Math.abs(aim.x-p.x);
+  bladeSight.heading=Math.atan2(Math.sin(throwAngle),Math.cos(throwAngle)*throwFace)
+ }
  const P=steelPose(castFire,throwFace,throwAngle,true,bladeLeadIn),z=actorDepth(p.y);
  const depth=target?clamp(.53*inkMeasure(target.kind)*actorDepth(target.y),38,118):68;
  const cold=freeze>0;
  steelOrigin={x:p.x,y:p.y,z,face:throwFace,angle:throwAngle,cold,P,nodes:steelSweep(throwFace,throwAngle,true,bladeLeadIn)};
  for(let i=start;i<shots.length;i++){
   const b=shots[i];if(b.enemy||b.reflected||b.cast!==pk.knifeCast)continue;
-  bladeDeparture(b,P,z,target?Math.max(28,aim.wide-aim.radius):295,depth,b.row,cold,b.back)
+  bladeDeparture(b,P,z,target?Math.max(28,aim.wide-aim.radius):295,depth,b.row,cold,b.back,aim.x-p.x)
  }
 }
 function projectBlade(b,back=0){
@@ -6796,6 +6828,44 @@ function knifeWake(b,pt,travel,cold,cheap){
  const from=projectBlade(b,span);
  steelRay(g,pt.x,pt.y,from.x,from.y,1.9,cold?'#57ceff73':'#c6acff4b');
  steelRay(g,pt.x,pt.y,from.x,from.y,.7,cold?'#c2fffecc':'#fff4bfaa')
+}
+// Group coincident volleys only in the renderer. Never merge physics objects,
+// hit lists, damage, or lifetime. Rebuild only after a throw or restoration.
+function groupStoppedBlades(){
+ const rows=new Map(),groups=new Map();
+ for(const b of shots){
+  const r=b.steel;
+  if(!r||!b.cast||b.travelled||b.t<=0)continue;
+  r.hidden=false;r.stack=0;
+  if(!rows.has(b.cast))rows.set(b.cast,[]);
+  rows.get(b.cast).push(b)
+ }
+ for(const row of rows.values()){
+  const lead=row[0];
+  if(!lead.special)continue;
+  // Rear echoes have an independent direction and stay visible.
+  const forward=row.filter(b=>b.vx*lead.vx+b.vy*lead.vy>0);
+  const last=forward[forward.length-1];
+  const key=[lead.x,lead.y,last.x,last.y,lead.vx,lead.vy,forward.length].join('/');
+  const prior=groups.get(key);
+  if(prior){
+   prior.stack++;
+   for(const b of forward)b.steel.hidden=true
+  }else{
+   const vertical=Math.abs(lead.vy)>Math.abs(lead.vx);
+   const r=(vertical?(lead.x>last.x?lead:last):(lead.y<last.y?lead:last)).steel;
+   r.stack=1;groups.set(key,r)
+  }
+ }
+}
+function drawVolleyCount(b){
+ const pt=projectBlade(b),vertical=Math.abs(b.vy)>Math.abs(b.vx);
+ const x=pt.x+Math.cos(pt.a)*16*pt.z+(vertical?19:0);
+ const y=pt.y+(vertical?Math.sin(pt.a)*16*pt.z:Math.min(0,Math.sin(pt.a)*32*pt.z)-14);
+ g.save();g.textAlign='center';g.textBaseline='middle';g.font='900 14px system-ui';
+ g.lineWidth=3.5;g.strokeStyle='#101629';g.lineJoin='round';g.fillStyle='#bcf7ff';
+ const label='×'+b.steel.stack;
+ g.strokeText(label,x,y);g.fillText(label,x,y);g.restore()
 }
 function renderKnife(b,cheap=false){
  const r=b.steel,V=b.travelled||0;
@@ -7746,7 +7816,9 @@ function draw(){g.save();if(shake>0&&settings.shake){g.fillStyle='#100e16';g.fil
  }
  if(frontPlayer)drawFrontPlayer();throwInk();
  for(let b of shots){if(b.x<cam-55||b.x>cam+W+55)continue;let y=b.y-36;if(b.enemy||b.reflected){inkProjectile(b,y)}else{
- renderKnife(b,shots.length>25)}}for(let a of particles){if(a.x<cam-55||a.x>cam+W+55)continue;g.globalAlpha=Math.min(1,a.t*4);if(a.text){g.font='bold 16px system-ui';g.textAlign='center';g.fillStyle=a.col;g.fillText(a.text,a.x,a.y)}else line([[a.x,a.y],[a.x-a.vx*.025,a.y-a.vy*.025]],a.col,2)}g.globalAlpha=1;drawWarpTraces();gfxDrawHits();g.restore();let d=dayState();if(d.a!==0||d.b!==0){let opacity=[0,.035,.075,.035],a=opacity[d.a]*(1-d.k)+opacity[d.b]*d.k;if(a>0){g.fillStyle='rgba(53,45,103,'+a+')';g.fillRect(0,0,W,H)}}gfxFinish();postProcess()}
+ if(!freeze||!b.steel?.hidden)renderKnife(b,shots.length>25)}}
+ if(freeze)for(const b of shots)if(b.steel?.stack>1&&b.x>cam-55&&b.x<cam+W+55)drawVolleyCount(b);
+ for(let a of particles){if(a.x<cam-55||a.x>cam+W+55)continue;g.globalAlpha=Math.min(1,a.t*4);if(a.text){g.font='bold 16px system-ui';g.textAlign='center';g.fillStyle=a.col;g.fillText(a.text,a.x,a.y)}else line([[a.x,a.y],[a.x-a.vx*.025,a.y-a.vy*.025]],a.col,2)}g.globalAlpha=1;drawWarpTraces();gfxDrawHits();g.restore();let d=dayState();if(d.a!==0||d.b!==0){let opacity=[0,.035,.075,.035],a=opacity[d.a]*(1-d.k)+opacity[d.b]*d.k;if(a>0){g.fillStyle='rgba(53,45,103,'+a+')';g.fillRect(0,0,W,H)}}gfxFinish();postProcess()}
 const warp=$('warp');let fxgl=null,fxp=null,fxtex=null,fxbuf=null,fxloc={},fxOK=false,renderScale=1,hudClock=0;const DPR=Math.max(1,Math.min(2,window.devicePixelRatio||1));
 function initWarp(){try{fxgl=warp.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!fxgl)return;let gl=fxgl;let vs='attribute vec2 a;varying vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0.,1.);}';let fs=`precision highp float;varying vec2 uv;uniform sampler2D scene;uniform vec2 center;uniform vec2 aspect;uniform float radius;uniform float strength;uniform float frozen;uniform float age;uniform float flash;
 void main(){

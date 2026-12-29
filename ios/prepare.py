@@ -3,6 +3,10 @@ from pathlib import Path
 import base64, json, os, plistlib, re, subprocess, sys
 ios=Path(__file__).resolve().parent
 os.chdir(ios.parent)
+channel=json.loads((ios/'channel.json').read_text())
+version=channel['version']
+serial=channel['build']
+assert re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}',version) and isinstance(serial,int) and 57000<=serial<2147483647 and channel['bridge']==1
 source=Path('index.html').read_text('utf-8')
 def once(body,old,new):
     if body.count(old)!=1: raise ValueError('Check integration point: '+old[:60])
@@ -19,8 +23,17 @@ def integrate(app):
         html=once(html,'if(settings.vibration&&navigator.vibrate)try{navigator.vibrate(n)}catch{}',"if(settings.vibration&&n>0)postNative('haptic')")
         html=once(html,"primeSceneAssets().catch(","connectPhone();primeSceneAssets().catch(")
         html=once(html,'<meta charset="utf-8">','''<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">''')
-        html=once(html,'<title>PHANTOM 5.6.22</title>','<title>PHANTOM iOS 5.6.22</title>')
-        html=once(html,'v5.6.22','iOS · 5.6.22')
+        html=once(html,'<title>PHANTOM 5.6.22</title>',f'<meta name="phantom-game" content="1/{serial}/{version}"><title>PHANTOM iOS {version}</title>')
+        html=once(html,'</head>', '<style>'+(ios/'updates.css').read_text('utf-8')+'</style></head>')
+        html=once(html,'<div id="slotPanel"',(ios/'updates.html').read_text('utf-8').replace('GAME_VERSION',version)+'<div id="slotPanel"')
+        html=once(html,'function connectPhone(){',(ios/'updates.js').read_text('utf-8')+'\nfunction connectPhone(){\n phoneUpdates();')
+        html=once(html,'>⚙</button><button type="button" id="pauseHome"','>⚙<span id="patchHint" hidden></span></button><button type="button" id="pauseHome"')
+        html=once(html,'function openSettings(){',"function openSettings(){postNative('info');")
+        html=once(html,"postNative('ready',{count:Object.keys(kinds).length})",f"""const announce=()=>postNative('ready',{{build:{serial},bridge:1,count:Object.keys(kinds).length}});
+ if(window.webkit.messageHandlers.phantom && typeof requestAnimationFrame==='function'){{
+   requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(announce,350)))
+ }}else announce()""")
+        html=once(html,'v5.6.22','iOS · '+version)
         assert 'src="http' not in html and 'href="http' not in html
     else:
         html=once(html,'primeSceneAssets().catch(', (ios/'export.js').read_text('utf-8')+'\nprimeSceneAssets().catch(')
@@ -34,8 +47,13 @@ game=out/'Game'
 assets=out/'Assets.xcassets'/'AppIcon.appiconset'
 project=out/'PHANTOM.xcodeproj'
 for p in (game,assets,project):p.mkdir(exist_ok=True,parents=True)
-(game/'index.html').write_text(integrate(True),encoding='utf-8')
-(out/'Phantom.swift').write_bytes((ios/'Phantom.swift').read_bytes())
+payload=integrate(True).encode('utf-8')
+(game/'index.html').write_bytes(payload)
+import hashlib
+manifest={**channel, 'sha256':hashlib.sha256(payload).hexdigest(),'bytes':len(payload)}
+(out/'stable.json').write_text(json.dumps(manifest,separators=(',',':'))+'\n')
+print(manifest)
+(out/'Phantom.swift').write_bytes((ios/'Phantom.swift').read_bytes()+b'\n'+(ios/'Updater.swift').read_bytes())
 icon=base64.b64decode(re.search(r'"src":"data:image/png;base64,([A-Za-z0-9+/=]+)","sizes":"512x512"',source)[1])
 assert icon[:4]==b'\x89PNG' and icon[25]==2
 (out/'original.png').write_bytes(icon)
@@ -48,7 +66,7 @@ info={'author':'xcode','version':1}
 (assets/'Contents.json').write_text(json.dumps({'info':info,'images':[{'idiom':'universal','platform':'ios','size':'1024x1024','filename':'Icon.png'}]}))
 plist=dict(CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundleDevelopmentRegion='ru',CFBundleDisplayName='PHANTOM',
     CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion='6.0',CFBundleName='$(PRODUCT_NAME)',
-    CFBundlePackageType='APPL',CFBundleShortVersionString='5.6.22',CFBundleVersion=os.environ.get('GITHUB_RUN_NUMBER','1'),
+    CFBundlePackageType='APPL',CFBundleShortVersionString=version,CFBundleVersion=str(serial+int(os.environ.get('GITHUB_RUN_NUMBER','1'))),PHGameBuild=serial,
     LSRequiresIPhoneOS=True,UIRequiredDeviceCapabilities=['arm64'],UIRequiresFullScreen=True,UIStatusBarHidden=True,
     UIViewControllerBasedStatusBarAppearance=True,UILaunchScreen={},UIApplicationSceneManifest={'UIApplicationSupportsMultipleScenes':False},
     UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeRight','UIInterfaceOrientationLandscapeLeft'])

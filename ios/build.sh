@@ -41,10 +41,48 @@ if [[ "${1:-}" == simulator || "${SMOKE:-0}" == 1 ]]; then
   echo "Installing simulator build"
   xcrun simctl install "$id" "$staging/sim/PHANTOM.app"
   bundle=io.github.maksim223567.phantom
-  xcrun simctl launch "$id" "$bundle" --smoke
   folder=$(xcrun simctl get_app_container "$id" "$bundle" data)
-  check="$folder/Library/Application Support/boot.ok"
-  for i in {1..70}; do [[ -s "$check" ]] && break; sleep 1; done
-  test "$(cat "$check")" = 930
-  echo "iPhone 14 simulator launched the bundled game and reported 930 NPCs on $runtime"
+  data="$folder/Library/Application Support"
+  mkdir -p "$data"
+  python3 - "$data" <<'PY'
+import json,sys,pathlib
+p=pathlib.Path(sys.argv[1])
+v={"coins":8642,"levels":{},"mode":"campaign","best":7,"siegeV1":1,"raidCampaign":1,"run":{"wave":8,"retry":True,"v":1}}
+k="world-requiem-2d-v1"
+profile={k:json.dumps(v),"requiem-ascension-settings":json.dumps({"sv":.65,"padSize":115})}
+for j in range(1,6):profile[k+'-slot-'+str(j)]=json.dumps({"at":1760000000000,"save":v})
+(p/"profile.json").write_text(json.dumps({"format":"PHANTOM/1","data":profile}))
+PY
+  launch_test() {
+    local expected="$1"
+    shift
+    rm -f "$data/boot.ok"
+    xcrun simctl launch "$id" "$bundle" --smoke "$@"
+    for i in {1..75}; do [[ -s "$data/boot.ok" ]] && break; sleep 1; done
+    test "$(cat "$data/boot.ok")" = "$expected-930"
+    python3 - "$data" <<'PY'
+import json,sys,pathlib
+p=pathlib.Path(sys.argv[1])
+profile=json.loads((p/'profile.json').read_text())['data']
+k="world-requiem-2d-v1"
+assert len(profile)==7 and json.loads(profile[k])['coins']==8642 and json.loads(profile[k])['run']['wave']==8
+assert all(json.loads(profile[k+'-slot-'+str(i)])['save']['coins']==8642 for i in range(1,6))
+PY
+    echo "PASS iPhone 14 $runtime boot $expected / 930 NPCs / profile / 5 slots"
+  }
+  launch_test bundle
+  for i in {1..115}; do [[ -s "$data/staged.ok" ]] && break; sleep 1; done
+  if [[ ! -s "$data/staged.ok" ]]; then cat "$data/status.txt" || true; echo 'FAIL feed';exit 1;fi
+  cache=$(find "$data/GameUpdates" -name index.html -print -quit)
+  cmp "$cache" iPhone/Game/index.html
+  echo "PASS live feed payload matches the game bundled in this IPA"
+  xcrun simctl terminate "$id" "$bundle"
+  launch_test cache --offline
+  test -s "$data/before-update.json"
+  xcrun simctl terminate "$id" "$bundle"
+  launch_test cache --offline
+  xcrun simctl terminate "$id" "$bundle"
+  printf damaged > "$cache"
+  launch_test bundle --offline
+  echo "PASS automatic fallback after corrupting only simulator cache"
 fi

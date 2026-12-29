@@ -1,0 +1,15 @@
+#settingscover #patchPanel{box-sizing:border-box;width:min(94%,610px);max-width:100%;margin:5px auto 16px;padding:12px 14px;border:1px solid #e8bc7259;border-radius:13px;background:linear-gradient(112deg,#30233b,#191623);color:#fff2d6;font:600 13px/1.35 system-ui}
+#settingscover.slotOpen #patchPanel,#patchPanel button[hidden]{display:none!important}
+#patchPanel .patchLine{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+#patchPanel strong{letter-spacing:.08em;color:#ffe5a2}
+#patchVersion{font-variant-numeric:tabular-nums;color:#e6c084}
+#patchStatus{margin:6px 0 11px;font-size:12px;color:#e4dee9}
+#patchPanel .patchActions button{flex:auto;min-height:44px;font:700 13px system-ui;border-radius:9px;padding:6px 10px;color:#ffefcf;border:1px solid #c9aed259;background:#3a3043}
+#patchPanel #patchApply{background:#ffdf91;color:#281928}
+#patchPanel #patchBack{color:#ffb6ad}
+#patchPanel #patchAuto[aria-pressed=true]{color:#a7f4da}
+#patchPanel button:active{filter:brightness(1.3)}
+#patchPanel button:disabled{opacity:.55}
+#game #cover:not(.pause-mode) #menusettings:has(#patchHint:not([hidden])){box-shadow:inset 0 0 0 2px #fed883!important}
+#patchHint{position:absolute;right:9%;top:12%;width:7px;height:7px;border-radius:50%;background:#ffde84;box-shadow:0 0 7px #ffb539}
+#game #cover.pause-mode #patchHint,#patchHint[hidden]{display:none!important}

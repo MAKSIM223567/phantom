@@ -1,7 +1,7 @@
 name: PHANTOM iPhone
 on:
   push:
-    branches: [ios-5.6.22, main]
+    branches: [ios-5.7]
     paths:
       - 'ios/**'
       - 'index.html'
@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 12
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v5
         with:
@@ -21,10 +21,10 @@ jobs:
         run: bash ios/build.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: PHANTOM-iPhone
+          name: PHANTOM-570-iPhone
           path: build/PHANTOM.ipa
           if-no-files-found: error
           compression-level: 0
       - name: Start the bundled game on iPhone 14
-        timeout-minutes: 7
+        timeout-minutes: 16
         run: bash ios/build.sh simulator

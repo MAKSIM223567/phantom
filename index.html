@@ -1989,7 +1989,7 @@ function resumeBlades(list,state){
   if(bounced&&t>.551)continue;
   shots.push({x,y,vx,vy,t,cast:bounced?undefined:cast,ricochet:bounced,parentCast:bounced?cast:undefined,travelled,hitIds,enemy:false,special:!bounced&&v.special===true,pierce:bounced?0:safeInt(v.pierce,100),
    recalled:v.recalled===true,pkCut:safeInt(v.cut,32),pkArc:safeInt(v.arc,32),
-   steel:{ox,oy,theta,z,depth,dist,side,pos,backStart,cold:v.cold===true,speed}});
+   steel:{ox,oy,theta,z,depth,dist,side,pos,backStart,cold:freeze>0||v.cold===true,speed,trailFrom:travelled}});
   if(bounced)continue;
   const old=state?.[cast];
   pk.castStates[cast]={hit:!!old?.hit,refund:!!old?.refund,trap:!!old?.trap}
@@ -2105,7 +2105,7 @@ function relocateField(ratio){
   const speed=b.steel?.speed??Math.hypot(b.vx,b.vy);
   const a=Math.atan2(b.vy,b.vx*ratio);
   // Preserve the launch socket on frame zero when the map width changes.
-  if(b.steel&&!(b.travelled>0)&&!b.ricochet)b.steel.ox+=(b.x-p.x/ratio)*(1-ratio);
+  if(b.steel&&!(b.travelled>0)&&!b.ricochet)b.steel.ox=clamp(b.steel.ox+(b.x-p.x/ratio)*(1-ratio),-24,24);
   b.x*=ratio;b.vx=Math.cos(a)*speed;b.vy=Math.sin(a)*speed
  }
  if(steelOrigin)steelOrigin.x*=ratio
@@ -2171,7 +2171,7 @@ const upgrades=[
  ['vigor','Второе дыхание',l=>`+${l*1.5} HP/с`,220,20],
  ['recovery','Неуязвимость',l=>`+${(l*.025).toFixed(2)} с защиты после удара`,240,16],
  ['dashLife','Кровавый телепорт',l=>`+${l*2} HP за телепорт`,180,15],
- ['knifeFan','Веер стали',l=>`+${l} ножей`,210,12],
+ ['knifeFan','Стальной залп',l=>`+${l} ножей`,210,12],
  ['bossGold','Имперская добыча',l=>`+${l*15}% монет с боссов`,300,20],
  ['interest','Золотой резерв',l=>`+${l*15}% награды за волну`,280,20],
  ['pulse','Хроноимпульс',l=>`${l*22} урона рядом при таймстопе`,300,20],
@@ -2190,7 +2190,7 @@ const upgrades=[
  ['hazardWard','Защита от ловушек',l=>`−${l*2}% урона зональных атак`,280,20],
  ['drainWard','Неприкосновенная кровь',l=>`−${l*4}% лечения врага при краже крови`,280,20],
  ['teleShield','Призрачная форма',l=>`+${(l*.035).toFixed(2)} с защиты после телепорта`,300,16],
- ['knifeFocus','Точный бросок',l=>`−${l*3}% разброса ножей`,220,15],
+ ['knifeFocus','Точный бросок',l=>`−${l*3}% ширины залпа`,220,15],
  ['teleReach','Разрыв пространства',l=>`+${l*6} ед. дальности телепорта`,310,20],
  ['stopGuard','Временной щит',l=>`+${(l*.04).toFixed(2)} с защиты после таймстопа`,320,15],
  ['killTempo','Охотничий темп',l=>`−${(l*.025).toFixed(2)} с кулдауна ножей и телепорта за убийство`,320,20],
@@ -2297,8 +2297,8 @@ const expansion=[
 ['knifeHaste','Мгновенный бросок',l=>`−${l*2}% кулдауна ножей`,180,20,'knife'],
 ['knifeJet','Воздушный клинок',l=>`+${l*10} скорости ножа`,130,20,'knife'],
 ['knifeBoss','Охота клинком',l=>`+${l*5}% урона ножей по боссам`,240,20,'knife'],
-['knifeCold','Хладнокровие',l=>`+${l*5}% урона ножей при остановке времени`,220,20,'knife'],
-['knifeClose','Ближний веер',l=>`+${l*5}% урона ножей в радиусе 100`,160,20,'knife'],
+['knifeCold','Хладнокровие',l=>`+${l*5}% урона ножей, застывших в таймстопе`,220,20,'knife'],
+['knifeClose','Ближний залп',l=>`+${l*5}% урона ножей в радиусе 100`,160,20,'knife'],
 ['knifeElite','Серебряная сталь',l=>`+${l*5}% урона ножей по элите`,220,20,'knife'],
 ['knifeScavenger','Возврат трофея',l=>`+${l*4}% монет за убийство ножом`,180,20,'knife'],
 ['knifeFinish','Добивающий клинок',l=>`+${l*5}% урона ножей по врагам ниже 20% HP`,250,20,'knife'],
@@ -2352,7 +2352,7 @@ const mastery=[
 ['knifeEcho','Третий залп',l=>`каждый третий бросок: ${l} дополнительных ножей назад`,300,5,'knife'],
 ['knifeTrap','Взрывная руна',l=>`первое попадание залпа создаёт зону ${l*20} урона через 0.6 с`,430,10,'knife'],
 ['knifeDrain','Стерильная сталь',l=>`лечение поражённого лекаря −50% ещё ${(l*.4).toFixed(1)} с`,290,10,'knife'],
-['knifeChill','Застывшая рана',l=>`нож в таймстопе замедляет после выхода на ${(l*.4).toFixed(1)} с`,310,10,'knife'],
+['knifeChill','Застывшая рана',l=>`застывший нож при попадании замедляет цель на ${(l*.4).toFixed(1)} с`,310,10,'knife'],
 ['timePull','Воронка секунд',l=>`при возврате времени подтягивает ближайших врагов на ${l*7} ед.`,400,10,'time'],
 ['timePulseExit','Выброс времени',l=>`при возврате: ${l*5} урона рядом за использованную секунду`,450,10,'time'],
 ['timeSeal','Замок атаки',l=>`при остановке отменяет замахи ${l} ближайших врагов`,380,10,'time'],
@@ -2410,7 +2410,7 @@ const reform={
  mudaForce:['Заряженный кулак',l=>`первое попадание после 1.5 с без MUDA: +${l*12}% урона`],
  mudaRange:['Удар за спину',l=>`раз в секунду бьёт одного врага позади на ${l*12} урона`],
  mudaSpeed:['Нарастающий ритм',l=>`после 1.5 с непрерывной серии +${l*5}% частоты ударов`],
- knifeStorm:['Боковой веер',l=>`при каждом броске ${Math.ceil(l/2)} дополнительных боковых ножей`],
+ knifeStorm:['Параллельный залп',l=>`при каждом броске ${Math.ceil(l/2)} дополнительных ножей по прямой`],
  knifeEdge:['Дальний разрез',l=>`нож после 150 единиц полёта: +${l*7}% урона`],
  knifeHaste:['Успешный бросок',l=>`первое попадание каждого залпа: −${l*2}% текущего кулдауна`],
  knifeJet:['Перехват клинком',l=>`каждый нож уничтожает до ${Math.ceil(l/5)} снарядов на своём пути`],
@@ -2463,11 +2463,17 @@ function perkKill(e,k,source){let waveKills=++pk.waveKills;if(lvl('vitalCore')&&
  if(k.boss){pk.bossCount++;if(lvl('bossTreasure')&&pk.bossCount%3===0){let g=95*lvl('bossTreasure');save.coins+=g;earned+=g}}
  if(k.champion){cd=Math.max(0,cd-.2*lvl('heroRecall'));if(!pk.heroSeenThisWave.includes(e.kind))pk.heroSeenThisWave.push(e.kind);if(!pk.factions.includes(k.faction))pk.factions.push(k.faction);if(lvl('heroShield')&&!pk.heroShield&&pk.heroSeenThisWave.length>=Math.max(1,6-lvl('heroShield'))){pk.heroShield=true;waveShield++}if(lvl('eliteContract')&&!pk.eliteReward&&pk.factions.length>=4){pk.eliteReward=true;let g=90*lvl('eliteContract');save.coins+=g;earned+=g}}
 }
-function perkKnifeLaunch(v){pk.knifeCast++;const cast=pk.knifeCast;pk.castStates[cast]={hit:false,refund:false,trap:false};const nSide=lvl('knifeStorm')?Math.ceil(lvl('knifeStorm')/2):0,nBack=lvl('knifeEcho')&&cast%3===0?lvl('knifeEcho'):0;for(let i=0;i<nSide+nBack;i++){let angel=i<nSide?throwAngle+(i%2?1:-1)*(.57+.14*Math.floor(i/2)):throwAngle+Math.PI+(i-nSide-(nBack-1)/2)*.18;shots.push({x:p.x,y:p.y,vx:Math.cos(angel)*v,vy:Math.sin(angel)*v,t:1.9,enemy:false,pierce:lvl('pierce'),hitIds:new Set(),cast,travelled:0})}}
+function perkKnifeLaunch(){
+ const cast=++pk.knifeCast;
+ pk.castStates[cast]={hit:false,refund:false,trap:false};return cast
+}
 function perkKnifeHit(b,e,kd){if(b.cast!==undefined){const current=pk.castStates[b.cast];if(current){current.hit=true;if(!current.refund&&lvl('knifeHaste')){current.refund=true;knifeCD*=1-.02*lvl('knifeHaste')}if(!current.trap&&lvl('knifeTrap')){current.trap=true;if(pk.friendlyZones.length<8)pk.friendlyZones.push({x:e.x,y:e.y,t:.6,rad:57,dmg:20*lvl('knifeTrap')})}}}
  if(lvl('knifeMuda'))e.pkKnifeMark=enemyClock+3;if(kinds[e.kind].champion&&lvl('knifeAnchor')&&!e.pkAnchor){e.pkAnchor=true;e.wind=0;e.cd=Math.max(e.cd,.2*lvl('knifeAnchor'))}
  if(lvl('knifeDrain')&&combatMedic(e))e.pkDoctorBlockUntil=enemyClock+.4*lvl('knifeDrain');
- if(freeze&&lvl('knifeChill'))e.pkChill=.4*lvl('knifeChill');
+ if(b.steel?.cold&&lvl('knifeChill')){
+  e.slowUntil=Math.max(e.slowUntil||0,enemyClock+.4*lvl('knifeChill'));
+  e.pkSlowFactor=Math.min(e.pkSlowFactor||1,.75)
+ }
  return kd*(b.travelled>150?1+.07*lvl('knifeEdge'):1)
 }
 function perkKnifeCross(b,bx,by){if(b.enemy||b.reflected)return;let n=Math.ceil(lvl('knifeJet')/5),ref=b.special?lvl('knifeArc'):0;if(!n&&!ref)return;for(let a of shots){if(!a.enemy||a.t<=0||segmentDistance(a.x,a.y,bx,by,b.x,b.y)>18)continue;if(ref>(b.pkArc||0)){b.pkArc=(b.pkArc||0)+1;a.enemy=false;a.reflected=true;a.vx=-a.vx;a.vy=-a.vy;a.hitIds=new Set();a.t=Math.max(.65,a.t);a.splitAt=a.returnAt=0;}else if(n>(b.pkCut||0)){b.pkCut=(b.pkCut||0)+1;a.t=0}else break}}
@@ -4135,7 +4141,7 @@ function clearInput(){stopMudaVoice();clearBufferedSkills();
  const oldScrub=reel.down;reel.down=null;dropCapture($('steelTrack'),oldScrub);
  finishHold();
  if(p){p.vx=p.vy=0;p.blend=0}heldAttack=false;endBarrage();resetJoy();document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))}function reset(newArena=false,startWave=null){if(save.mode!=='duel'&&startWave!==30&&startWave!==100)releaseDuelArt();jotReturn=null;jotTimeQuiet();jotSilence();jotIntroSeen=false;invasion=null;invasionClock=invasionDelay();for(const id of Object.keys(abilityStamp))abilityStamp[id]=-Infinity;nextMudaAt=0;knifeSample=null;bladeLeadIn=null;bladeSight=null;steelOrigin=null;steelGuard=0;gaitReset();twReset();gfxReset();spawnSerial=0;hordeFrame=hordeSeparation=0;pk=freshPerks();plagueUntil=0;stopExtra=0;emergencyUsed=false;decoy=null;bossSoulCount=0;enemyClock=0;comboHits=comboClock=killChain=killChainClock=revivesUsed=waveShield=revengeTime=dashBoost=sunSafe=prevExposure=freezeKills=bossPhaseCount=0;markedDamage.clear();zones=[];dayAge=0;solarSpark=0;lastSave=0;enemyShotCount=0;separationClock=0;returnExtent=1;cam=(WORLD-W)/2;p={x:WORLD/2,y:310,vx:0,vy:0,face:1,hp:maxHP(),step:0,blend:0};foes=[];shots=[];mines=[];particles=[];attackGate=0;freeze=cd=atk=ac=hit=shake=wait=knifeCD=dashCD=dash=inv=foot=enemyFoot=elapsed=earned=0;ring=-1;teleFX=0;throwAge=-1;phase='idle';phaseAge=0;wave=save.mode==='duel'?1:(startWave??(save.mode==='boss'?1:selectedChapter()));kills=0;runSaveClock=0;setArena(newArena?randomArena(validArena(save.lastArena)?save.lastArena:-1):(validArena(save.lastArena)?save.lastArena:0),true,newArena);playerSlow=0;impactClock=killSoundClock=siphonClock=hudClock=radarClock=0;clearInput();warpTraces=[];teleFX=0;dead=false;paused=false;silence();spawn();if(save.mode==='duel'){const j=foes.find(e=>e.kind==='jotaro');if(j){const mid=WORLD/2;p.x=mid-145;p.y=310;p.face=1;j.x=mid+145;j.y=310;j.face=-1;j.blend=0;cam=clamp(mid-W/2,0,WORLD-W);}}hud()}
-function start(){if(running||document.hidden)return;pageSealed=false;last=performance.now();requestLandscape();unlock();if(paused&&!dead){paused=false;running=true;if(phase==='return')playReverse(phaseAge);else if(freeze>0&&phaseAge<2.1)playForward(phaseAge);}else{let r=savedRun();reset(!r||r.retry,r?.wave??null);if(r&&!r.retry){if(!restoreRun(r))reset(true,r.wave);else if(save.mode!=='duel'&&r!==homeRun&&!bloodNight()){let oldWidth=WORLD;
+function start(){if(running||document.hidden)return;pageSealed=false;last=performance.now();requestLandscape();unlock();if(paused&&!dead){paused=false;running=true;if(phase==='return')playReverse(phaseAge);else if(freeze>0&&phaseAge<2.1)playForward(phaseAge);}else{let r=savedRun();reset(!r||r.retry,r?.wave??null);if(r&&!r.retry){if(!restoreRun(r))reset(true,r.wave);else if(save.mode!=='duel'&&r!==homeRun&&!bloodNight()&&!(freeze>0&&shots.some(b=>b.steel))){let oldWidth=WORLD;
  setArena(randomArena(arenaIndex),false);let ratio=WORLD/oldWidth;
  // Only a regular save crossing into the event needs conversion. Restored event HP is absolute.
  if(bloodNight())for(const e of foes){e.hp*=BLOOD_FACTOR;e.max*=BLOOD_FACTOR}
@@ -4527,7 +4533,9 @@ function resumeTime(){
  const unused=clamp(freeze/Math.max(1,freezeTotal),0,1),k=clamp(phaseAge/ENTER_DURATION,0,1);
  returnExtent=k<.22?.10*Math.pow(k/.22,2):.10+.90*(1-Math.pow(1-(k-.22)/.78,1.65));
  if(k>=1)origin={x:p.x-p.face*28,y:p.y-105};
- freeze=0;const activeRaid=raidBoss();if(activeRaid)activeRaid.raidImmune=0;cd=Math.max(returnDuration,Math.max(3,10-.5*lvl('regen'))*(1-.03*lvl('timeFlow')));cd=Math.max(returnDuration,cd*(1-.05*lvl('stopEarly')*unused));perkTimeExit(unused);phase='return';phaseAge=0;ring=0;stopForward();healToBase(freezeKills*lvl('stopDrain'));freezeKills=0;for(let e of foes){if(e.hp>0){applyStopDaze(e);if(markedDamage.has(e)&&lvl('stopMark'))damage(e,markedDamage.get(e)*.04*lvl('stopMark'), 'echo')}}markedDamage.clear();if(lvl('stopMine'))for(let m of mines){m.armAt=Math.max(m.armAt||.65,m.age)+.2*lvl('stopMine');m.life=Math.max(m.life,m.armAt+1)}if(lvl('stopRebound')){let targets=shots.filter(b=>b.enemy&&b.t>0).sort((a,b)=>D(a,p)-D(b,p)).slice(0,lvl('stopRebound'));for(let b of targets){b.enemy=false;b.reflected=true;b.vx=-b.vx;b.vy=-b.vy;b.t=Math.max(b.t,.65);b.hitIds=new Set();b.pierce=0;b.returnAt=b.splitAt=0}}if(lvl('stopGuard'))inv=Math.max(inv,.04*lvl('stopGuard'));playReverse();
+ freeze=0;
+ for(const b of shots)if(b.steel){b.steel.cold=true;b.steel.trailFrom=b.travelled||0}
+ const activeRaid=raidBoss();if(activeRaid)activeRaid.raidImmune=0;cd=Math.max(returnDuration,Math.max(3,10-.5*lvl('regen'))*(1-.03*lvl('timeFlow')));cd=Math.max(returnDuration,cd*(1-.05*lvl('stopEarly')*unused));perkTimeExit(unused);phase='return';phaseAge=0;ring=0;stopForward();healToBase(freezeKills*lvl('stopDrain'));freezeKills=0;for(let e of foes){if(e.hp>0){applyStopDaze(e);if(markedDamage.has(e)&&lvl('stopMark'))damage(e,markedDamage.get(e)*.04*lvl('stopMark'), 'echo')}}markedDamage.clear();if(lvl('stopMine'))for(let m of mines){m.armAt=Math.max(m.armAt||.65,m.age)+.2*lvl('stopMine');m.life=Math.max(m.life,m.armAt+1)}if(lvl('stopRebound')){let targets=shots.filter(b=>b.enemy&&b.t>0).sort((a,b)=>D(a,p)-D(b,p)).slice(0,lvl('stopRebound'));for(let b of targets){b.enemy=false;b.reflected=true;b.vx=-b.vx;b.vy=-b.vy;b.t=Math.max(b.t,.65);b.hitIds=new Set();b.pierce=0;b.returnAt=b.splitAt=0}}if(lvl('stopGuard'))inv=Math.max(inv,.04*lvl('stopGuard'));playReverse();
  const winding=foes.find(e=>e.hp>0&&e.jWindup>0);
  if(winding)jotTimePlay(0,JOT_WINDUP-winding.jWindup);
  shake=.055;if(!raidWave()){foes=foes.filter(e=>e.hp>0);hordeTick(0,true)}else if(!foes.some(e=>e.hp>0)){foes=[];if(!reinforcements){if(wave!==FINAL_WAVE)completeWave();else wait=1;}else{while(spawnNext()){}reinforceClock=.10}}hud();return true}
@@ -4553,6 +4561,7 @@ function toggleTime(){
 function activateFreeze(){
  if(freeze>0)return;
  phase='frozen';phaseAge=0;ring=-1;cd=0;jotReturn=null;
+ for(const b of shots)if(b.steel&&b.t>0)b.steel.cold=true;
  for(const e of foes)e.heldFlash=e.flash||0;
 
  freeze=freezeTotal=5+lvl('time');raidStartStop();perkTimeStart();stopExtra=0;freezeKills=0;markedDamage.clear();if(lvl('stopClear')){let remove=new Set(shots.filter(b=>b.enemy).sort((a,b)=>D(a,p)-D(b,p)).slice(0,lvl('stopClear')*5));shots=shots.filter(b=>!remove.has(b))}healToBase(10*lvl('timeRecovery')+4*lvl('chronoHeal'));if(lvl('chronoImpact'))for(let e of foes)if(D(p,e)<160)damage(e,18*lvl('chronoImpact'),'time');if(lvl('pulse'))for(let e of foes)if(D(p,e)<210+12*lvl('widePulse'))damage(e,22*lvl('pulse'));jotSilence();jotTimeQuiet();vibrate(30);hud(true);updateTimeStatus()}function nearest(){let best=null,dist=Infinity;for(let e of foes){if(e.hp<=0)continue;let d=(e.x-p.x)**2+(e.y-p.y)**2;if(d<dist){best=e;dist=d}}return best}// A released first punch survives the gap between two animation frames.
@@ -4626,7 +4635,7 @@ function knife(){
 function knifeReleaseAim(speed){
  const sample=knifeSample;knifeSample=null;
  const e=nearest();
- if(!e){throwAngle=throwFace>0?0:Math.PI;return {x:p.x+throwFace*20,wide:0,radius:0}}
+ if(!e){throwAngle=throwFace>0?0:Math.PI;return {x:clamp(p.x+throwFace*68,14,WORLD-14),wide:0,radius:0}}
  let tx=e.x,ty=e.y;
  const focus=.1*lvl('focusAim'),age=sample?enemyClock-sample.t:0;
  // Measure actual movement during the wind-up; reject instant warps, pins and time stop.
@@ -4639,18 +4648,33 @@ function knifeReleaseAim(speed){
   }
  }
  if(Math.abs(tx-p.x)>1)throwFace=Math.sign(tx-p.x);
- const x=p.x+clamp(.5*(tx-p.x),-20,20);
+ const x=p.x+clamp(.58*(tx-p.x),-68,68);
  throwAngle=tx===x&&ty===p.y?(throwFace>0?0:Math.PI):Math.atan2(ty-p.y,tx-x);
  p.face=throwFace;
  return {x,wide:Math.hypot(tx-x,ty-p.y),radius:20*kinds[e.kind].size}
 }
-function releaseKnives(){let n=3+lvl('knife')+lvl('knifeFan'),v=370+lvl('velocity')*16+12*lvl('knifeSpeed');
- const aim=knifeReleaseAim(v),gap=.10*(1-.03*lvl('knifeFocus'));
- const firstShot=shots.length;perkKnifeLaunch(v);
- for(let i=0;i<n;i++){
- let b=throwAngle+(i-(n-1)/2)*gap;
- if(n%2===0&&i===n/2&&aim.wide>0&&aim.wide*Math.sin(gap*.5)>=aim.radius)b=throwAngle;
- shots.push({x:aim.x,y:p.y,releaseDX:Math.abs(aim.x-p.x),vx:Math.cos(b)*v,vy:Math.sin(b)*v,t:2.4+.15*lvl('knifeLife'),enemy:false,pierce:lvl('pierce'),hitIds:new Set(),cast:pk.knifeCast,travelled:0,special:i===0,releaseSide:throwFace,releaseScale:.84+.16*clamp((p.y-184)/230,0,1)})}bindBlades(firstShot,n,aim);if(Math.random()<.05*lvl('knifeReserve'))knifeCD*=.5;playKnifeSound()}
+// Pick a single heading at release. Lanes are parallel offsets in the same
+// ground plane used for swept collision, AI, saving and reflection.
+function releaseKnives(){
+ const count=3+lvl('knife')+lvl('knifeFan'),wings=Math.ceil(lvl('knifeStorm')/2);
+ const speed=370+lvl('velocity')*16+12*lvl('knifeSpeed'),aim=knifeReleaseAim(speed);
+ const first=shots.length,cast=perkKnifeLaunch(),rear=cast%3===0?lvl('knifeEcho'):0;
+ const dx=Math.cos(throwAngle),dy=Math.sin(throwAngle);
+ function launch(n,back){
+  const sign=back?-1:1,span=Math.min(39,5.5*(n-1))*(1-.03*lvl('knifeFocus'));
+  for(let i=0;i<n;i++){
+   const pos=n>1?2*i/(n-1)-1:0,lane=span*pos;
+   const x=(back?p.x-throwFace*18:aim.x)-dy*lane,y=p.y+dx*lane;
+   shots.push({x,y,vx:sign*speed*dx,vy:sign*speed*dy,t:back?1.9:2.4+.15*lvl('knifeLife'),
+    enemy:false,pierce:lvl('pierce'),hitIds:new Set(),cast,travelled:0,special:!back&&i===0,
+    row:pos*throwFace,back})
+  }
+ }
+ launch(count+wings,false);launch(rear,true);
+ bindBlades(first,aim);
+ if(Math.random()<.05*lvl('knifeReserve'))knifeCD*=.5;
+ playKnifeSound()
+}
 let warpTraces=[];
 // Test the same swept 19-unit hurtbox as projectile impacts. The entry must be imminent at
 // the old position and the arrival point clear. Multiple shots still pay a single reward.
@@ -5039,16 +5063,16 @@ function updateTimeStatus(){const el=$('status');const j=foes.find(e=>e.kind==='
  el.textContent=j.jWindup>0?'ОТОЙДИ · '+j.jWindup.toFixed(1)+' с':'STAR PLATINUM · '+j.jStop.toFixed(1)+' с';return;}let state,label;const sec=v=>(Math.ceil(Math.max(0,v)*10)/10).toFixed(1)+' с';if(freeze>0){state='frozen';label='ТАЙМСТОП · '+(lvl('godTime')?'∞':sec(freeze))}else if(phase==='enter'){state='enter';label='АКТИВАЦИЯ · '+sec(ENTER_DURATION-phaseAge)}else if(phase==='return'&&lvl('godTime')){state='ready';label='ВРЕМЯ · ГОТОВО'}else if(phase==='return'||cd>0){state='cooldown';label='КД · '+sec(Math.max(lvl('godTime')?0:cd,phase==='return'?returnDuration-phaseAge:0))}else{state='ready';label='THE WORLD · ✓'}if(el.textContent!==label)el.textContent=label;if(el.dataset.state!==state)el.dataset.state=state;}function knifeWait(){return Math.max(knifeCD,throwAge>=0?castGate-throwAge:0)}function abilityVisuals(){const locked=!running||dead||jotPlayerLocked(),transition=phase==='return';const states={attack:locked?'waiting':atk>0?'active':'ready',knife:locked||knifeWait()>0?'waiting':'ready',dash:locked||dashCD>0?'waiting':'ready',stop:locked||(transition&&!lvl('godTime'))?'waiting':freeze>0?'active':cd>0&&!lvl('godTime')?'waiting':'ready'};for(const id in states){const b=$(id);if(b.dataset.availability!==states[id])b.dataset.availability=states[id];}}function hudText(el,v){if(el.textContent!==v)el.textContent=v}
 function hud(forceRadar=false){if(forceRadar&&p)updateRadar();abilityVisuals();let aliveCount=0;for(const e of foes)if(e.hp>0)aliveCount++;trialHUD();hudText($('mapname'),arenas[arenaIndex].name+(waveRule(wave)?' · '+waveRules[waveRule(wave)]:wave===20||wave===40?' · РЕЙД':''));hudText($('hordestatus'),invasion?'BOSS INVASION · '+aliveCount+'/'+invasion.total:raidWave()?'РЕЙД · обычные подкрепления отключены':hordeDraining?'ПЕРЕД РЕЙДОМ · осталось '+aliveCount+' врагов':'ОРДА '+aliveCount+'/'+activeCap()+' · ЦЕЛЬ '+Math.min(hordeKills,waveCount(wave))+'/'+waveCount(wave)+(bossesAt(wave).length?' · БОССЫ '+hordeBossWins.length+'/'+bossesAt(wave).length:''));$('waveSave').disabled=!runActive||dead;updateDayHUD();let boss=foes.find(e=>bossKind(e.kind)&&e.hp>0);$('bossbar').classList.toggle('hidden',!boss);if(boss){hudText($('bossname'),(boss.kind==='requiem'?'ФИНАЛ · ':'')+kinds[boss.kind].name+' · '+(bossesAt(wave).indexOf(boss.kind)+1)+'/'+bossesAt(wave).length+' · ФАЗА '+(boss.hp/boss.max<.28?3:boss.hp/boss.max<.62?2:1));$('bosshp').style.width=100*boss.hp/boss.max+'%'}raidHUD(boss);if(invasion){hudText($('bossname'),'BOSS INVASION · '+aliveCount+'/'+invasion.total);$('raidstatus').classList.remove('hidden');hudText($('raidstatus'),'НАШЕСТВИЕ БОССОВ');$('bosshp').style.width=(100*foes.reduce((sum,e)=>sum+Math.max(0,e.hp)/Math.max(1,e.max),0)/invasion.total)+'%';}hudText($('hp'),Math.ceil(p.hp)+'/'+maxHP());$('hpbar').style.width=Math.min(100,100*p.hp/maxHP())+'%';hudText($('coins'),'◆ '+save.coins);hudText($('score'),save.mode==='duel'?'DIO VS JOTARO':'ВОЛНА '+wave+'/'+(save.mode==='boss'?30:FINAL_WAVE));updateTimeStatus();for(let [id,v] of [['attack',ac],['knife',knifeWait()],['dash',dashCD]]){let b=$(id);b.style.opacity=v>0?.55:1;b.disabled=!running;b.title=v>0?v.toFixed(1)+' с':'Готов';hudText(b.querySelector('small'),v>0?v.toFixed(1)+' с':id==='attack'?(atk?'СЕРИЯ':'ЗАЖМИ'):'ГОТОВ')}let b=$('stop'),active=freeze>0,returning=phase==='return',ready=!returning&&cd<=0;let label=active||phase==='enter'&&lvl('godTime')?'ВОЗВРАТ':returning&&!lvl('godTime')?'ВОЗВРАТ':'ВРЕМЯ';let detail=active?(lvl('godTime')?'∞':freeze.toFixed(1)+' с'):returning?(lvl('godTime')?'СНОВА':'ИДЁТ'):phase==='enter'?'ПУСК':ready?'ГОТОВ':cd.toFixed(1)+' с';let aria=phase==='enter'&&lvl('godTime')?'Отменить остановку времени':returning&&lvl('godTime')?'Снова остановить время':active?'Досрочно восстановить время':returning?'Время восстанавливается':ready?'Остановить время':'Перезарядка остановки времени';b.classList.toggle('time-active',active);b.style.opacity=active||ready?1:.55;b.disabled=!running||dead||(!lvl('godTime')&&(returning||(!active&&!ready)));b.title=aria;if(b.getAttribute('aria-label')!==aria)b.setAttribute('aria-label',aria);if($('stoplabel').textContent!==label)$('stoplabel').textContent=label;hudText(b.querySelector('small'),detail)}
 function burst(x,y,col,n=10){for(let i=0;i<n&&particles.length<110;i++){let a=Math.random()*TAU,s=35+Math.random()*220;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:.2+Math.random()*.35,col})}}function hurt(n,projectile=false,hazard=false,timePiercing=false){if(timePiercing!==true)n=incomingForce(n);n*=1/(1+.05*lvl('ascGuard'));if(!Number.isFinite(n)||n<=0||dead||lvl('godGuard')||inv>0||freeze>0)return false;if(projectile&&pk.warpProjectile>elapsed){pk.warpProjectile=0;perkBlocked();return false}if(waveShield>0){waveShield--;perkShieldHit();if(projectile)perkBlocked();inv=.20;burst(p.x,p.y-55,'#8bd9ff',5);return false}if(projectile&&Math.random()<.04*lvl('projectileBlock')){perkBlocked();burst(p.x,p.y-55,'#bde9ff',4);return false}if(Math.random()<.02*lvl('agility')){inv=.12;pk.dodgeUntil=elapsed+1.5;let e=nearest();if(e&&D(p,e)<135&&lvl('guardCounter'))damage(e,14*lvl('guardCounter'),'counter');return false}if(hazard)n*=1-.02*lvl('hazardWard');if(projectile)n*=1-.02*lvl('ward');if(!projectile&&!hazard)n*=1-.04*lvl('closeGuard');if(lvl('crowdGuard')&&foes.filter(e=>e.hp>0&&D(p,e)<100).length>=5)n*=1-.03*lvl('crowdGuard');n*=(isNight()?1-.02*lvl('nightShield'):1)*(p.hp<maxHP()*.25?1-.03*lvl('lowGuard'):1);if(wildMarkUntil>enemyClock){n*=1.14;wildMarkUntil=0}let oldHP=p.hp,finalDamage=Math.max(1,n*(1-.04*lvl('armor')));if(bloodNight())finalDamage*=BLOOD_FACTOR;if(lvl('stoneSkin'))finalDamage=Math.min(finalDamage,maxHP()*(.8-.022*lvl('stoneSkin')));p.hp=Math.max(0,p.hp-finalDamage);inv=.27+.025*lvl('recovery')+(standardBattle()?pacing().grace:0);perkHurt(finalDamage,oldHP);revengeTime=2;shake=.12;if(p.hp>0&&p.hp<maxHP()*.2&&lvl('emergencyBarrier')&&!emergencyUsed){waveShield+=lvl('emergencyBarrier');emergencyUsed=true;burst(p.x,p.y-55,'#8bd9ff',10)}if(p.hp>0&&lvl('riposte')){let e=nearest();if(e&&D(p,e)<180)damage(e,18*lvl('riposte'),'counter')}if(!p.hp&&revivesUsed<lvl('revive')){revivesUsed++;p.hp=maxHP()*.30;inv=1.8;burst(p.x,p.y-55,'#ffb37a',16);return true}if(!p.hp){dead=true;running=false;clearInput();silence();if(save.mode==='campaign')save.best=Math.max(save.best,wave);save.run={v:1,wave,retry:true};persist();$('deathMode').textContent=save.mode==='duel'?'DIO VS JOTARO':save.mode==='boss'?'СРАЖЕНИЕ С БОССАМИ':'ОБЫЧНАЯ ИГРА';$('deathStats').textContent=save.mode==='duel'?'':'Волна '+wave+' · Побеждено '+kills+' · Заработано ◆ '+earned;$('deathStats').hidden=save.mode==='duel';$('cover').classList.add('hidden');$('deathcover').classList.remove('hidden');hud()}return true}
-function damage(e,d,source='other',knifeInfo=null){if(dead||!Number.isFinite(d)||d<=0||e.hp<=0)return;d*=(1+.04*lvl('abyssAll'))*(source==='muda'?1+.08*lvl('abyssMuda'):source==='knife'?1+.09*lvl('abyssKnife'):1)*(bossKind(e.kind)?1+.06*lvl('abyssBoss'):1)*(freeze?1+.07*lvl('abyssTime'):1);d*=1+.05*lvl('ascPower');if(bossKind(e.kind))d*=1+.05*lvl('ascBoss');let k=kinds[e.kind],boss=bossKind(e.kind),shield=['guard','sentinel','bulwark'].includes(e.kind)||['shield','warder','shieldwall'].includes(k.role),old=e.hp;
+function damage(e,d,source='other',knifeInfo=null){if(dead||!Number.isFinite(d)||d<=0||e.hp<=0)return;d*=(1+.04*lvl('abyssAll'))*(source==='muda'?1+.08*lvl('abyssMuda'):source==='knife'?1+.09*lvl('abyssKnife'):1)*(bossKind(e.kind)?1+.06*lvl('abyssBoss'):1)*((freeze||knifeInfo?.b?.steel?.cold)?1+.07*lvl('abyssTime'):1);d*=1+.05*lvl('ascPower');if(bossKind(e.kind))d*=1+.05*lvl('ascBoss');let k=kinds[e.kind],boss=bossKind(e.kind),shield=['guard','sentinel','bulwark'].includes(e.kind)||['shield','warder','shieldwall'].includes(k.role),old=e.hp;
 let factor=(isNight()?1.20:sunDamageFactor())*(k.elite?1+.05*lvl('eliteHunt'):1)*(shield&&!freeze?Math.min(1,.63+.015*lvl('guardBreak')):1)*(boss?1+.12*lvl('bossPower'):1)*(lvl('ferocity')&&!foes.some(a=>a!==e&&a.hp>0&&D(a,e)<85)?1+.15*lvl('ferocity'):1)*(p.hp<maxHP()*.35?1+.06*lvl('lastStand'):1)*(revengeTime>0?1+.04*lvl('revenge'):1);
-if(boss){factor*=freeze? .65+.35*.08*lvl('stopBoss'):1;if(e.stage>1)factor*=1-.16*(1-.07*lvl('bossControl'))}if(e.guardUntil>enemyClock&&!freeze)factor*=.65;if(e.reflectUntil>enemyClock&&source==='knife'&&!freeze&&Math.random()>=.10*lvl('knifeDeflect')){factor*=.45;enemyShot(e,Math.atan2(p.y-e.y,p.x-e.x),260,k.dmg*.6,2)}if(lvl('healerBane')&&combatMedic(e))factor*=1+.12*lvl('healerBane');if(freeze&&boss)factor*=1+.04*lvl('chronoBoss');if(source==='knife'){factor*=(boss?1+.05*lvl('knifeBoss'):1)*(freeze?1+.05*lvl('knifeCold'):1)*(D(p,e)<100?1+.05*lvl('knifeClose'):1)*(k.elite?1+.05*lvl('knifeElite'):1)*(e.hp/e.max<.20?1+.05*lvl('knifeFinish'):1)}if(source==='muda'){factor*=(e.hp/e.max<.35?1+.04*lvl('mudaExecution'):1)*(boss?1+.05*lvl('mudaBoss'):1)*(lvl('mudaCrowd')&&foes.filter(a=>a.hp>0&&D(p,a)<125).length>=4?1+.03*lvl('mudaCrowd'):1)*(lvl('mudaAim')&&nearest()===e?1+.03*lvl('mudaAim'):1);if(e.guardUntil>enemyClock&&Math.random()<.12*lvl('mudaCrush'))e.guardUntil=0;comboHits=comboClock>0?Math.min(8,comboHits+1):1;comboClock=.8;factor*=1+comboHits*.02*lvl('combo');if(!freeze&&e.wind>0&&Math.random()<.05*lvl('stagger')&&!boss){e.wind=0;e.cd=.6}}factor*=perkFactor(e,k,source);if(k.wild)factor*=wildIncoming(e,source);if(source==='echo')factor=1;
+if(boss){factor*=freeze? .65+.35*.08*lvl('stopBoss'):1;if(e.stage>1)factor*=1-.16*(1-.07*lvl('bossControl'))}if(e.guardUntil>enemyClock&&!freeze)factor*=.65;if(e.reflectUntil>enemyClock&&source==='knife'&&!freeze&&Math.random()>=.10*lvl('knifeDeflect')){factor*=.45;enemyShot(e,Math.atan2(p.y-e.y,p.x-e.x),260,k.dmg*.6,2)}if(lvl('healerBane')&&combatMedic(e))factor*=1+.12*lvl('healerBane');if((freeze||knifeInfo?.b?.steel?.cold)&&boss)factor*=1+.04*lvl('chronoBoss');if(source==='knife'){factor*=(boss?1+.05*lvl('knifeBoss'):1)*(knifeInfo?.b?.steel?.cold?1+.05*lvl('knifeCold'):1)*(D(p,e)<100?1+.05*lvl('knifeClose'):1)*(k.elite?1+.05*lvl('knifeElite'):1)*(e.hp/e.max<.20?1+.05*lvl('knifeFinish'):1)}if(source==='muda'){factor*=(e.hp/e.max<.35?1+.04*lvl('mudaExecution'):1)*(boss?1+.05*lvl('mudaBoss'):1)*(lvl('mudaCrowd')&&foes.filter(a=>a.hp>0&&D(p,a)<125).length>=4?1+.03*lvl('mudaCrowd'):1)*(lvl('mudaAim')&&nearest()===e?1+.03*lvl('mudaAim'):1);if(e.guardUntil>enemyClock&&Math.random()<.12*lvl('mudaCrush'))e.guardUntil=0;comboHits=comboClock>0?Math.min(8,comboHits+1):1;comboClock=.8;factor*=1+comboHits*.02*lvl('combo');if(!freeze&&e.wind>0&&Math.random()<.05*lvl('stagger')&&!boss){e.wind=0;e.cd=.6}}factor*=perkFactor(e,k,source);if(k.wild)factor*=wildIncoming(e,source);if(source==='echo')factor=1;
 if(!k.raid&&waveRule(wave)===1)factor*=1-.11*(standardBattle()?pacing().mod:1);let dealt=Math.max(0,d*factor);if(k.raid)dealt=raidDamage(e,dealt);if(boss&&e.kind==='jotaro'&&!invasionKinds.includes(e.kind)&&!lvl('godStrike')){let t=elapsed;e.nmHits=e.nmSource===source&&t-(e.nmLast||0)<1.5?Math.min(24,(e.nmHits||0)+1):1;e.nmSource=source;e.nmLast=t;dealt*= (freeze?.12:1)*Math.max(.15,1-e.nmHits*.055);dealt=Math.min(dealt,e.max*.055);if(!freeze&&e.nmHits>=4&&t>=(e.nmCounter||0)&&!e.jAttack&&!e.jStop&&!e.jWindup&&!e.jRecover&&D(p,e)<153){
  e.nmCounter=t+3.1;e.jAnswer=enemyClock+1.05;e.jCD=Math.min(e.jCD??1,.26)
 }}if(e.kind==='jotaro'&&e.jGuard>0&&!freeze)dealt*=.70;if(lvl('godStrike'))dealt=e.hp;e.hp-=dealt;if(!boss&&lvl('finisher')&&e.hp/e.max<.015*lvl('finisher'))e.hp=0;if(lvl('antiHeal'))e.antiHealUntil=enemyClock+3;if(freeze>0&&lvl('stopMark')&&source!=='echo')markedDamage.set(e,(markedDamage.get(e)||0)+Math.min(old,Math.max(0,old-e.hp)));if(source!=='bleed'){e.flash=.12;gfxImpact(e,source,knifeInfo);if(particles.length<115)burst(e.x,e.y-(source==='muda'?twHeight(e):40),'#ffdb6b',2);}if(e.hp<=0){if(k.wild&&wildRebirth(e))return;if(k.wild)wildDeath(e);if(k.raid)raidDefeated(e);championDeath(e);perkKill(e,k,source);trialKill(k,source);kills++;if(!invasion&&!raidWave()){hordeKills++;if(bossesAt(wave).includes(e.kind)&&!hordeBossWins.includes(e.kind))hordeBossWins.push(e.kind);}if(kills%10===0)healToBase(3*lvl('firstAid'));if(freeze){freezeKills++;let extra=Math.min(.04*lvl('stopExtend'),Math.max(0,.5*lvl('stopExtend')-stopExtra));stopExtra+=extra;freeze+=extra;freezeTotal+=extra}if(boss&&lvl('bloodBank')){bossSoulCount++;if(bossSoulCount>=6-lvl('bloodBank')){bossSoulCount=0;revivesUsed=Math.max(0,revivesUsed-1)}}if(e.bleed>0&&lvl('bleedTransfer')){let near=foes.filter(a=>a!==e&&a.hp>0&&D(a,e)<100).sort((a,b)=>D(a,e)-D(b,e)).slice(0,lvl('bleedTransfer'));for(let a of near){a.bleed=Math.max(a.bleed||0,1.5);a.bleedDps=Math.max(a.bleedDps||0,e.bleedDps)}}killChain=killChainClock>0?Math.min(5,killChain+1):1;killChainClock=2.5;knifeCD=Math.max(0,knifeCD-.025*lvl('killTempo'));dashCD=Math.max(0,dashCD-.025*lvl('killTempo'));let gold=Math.round((isNight()?1.25:1)*k.reward*(1+.1*lvl('fortune'))*(1+Math.min(1.8,(wave-1)*.023))*.90*(waveRule(wave)===5?1.25:1)*(freeze?1+.12*lvl('timeGold'):1)*(boss?1+.15*lvl('bossGold'):1)*(1+.02*lvl('lootCombo')*killChain)*(k.champion?1+.06*lvl('heroBounty'):1)*(boss&&!freeze?1+.10*lvl('spareGold'):1)*(k.elite?1+.05*lvl('eliteTreasure'):1)*(freeze?1+.04*lvl('chronoCoins'):1)*(source==='muda'?1+.03*lvl('mudaBounty'):source==='knife'?1+.04*lvl('knifeScavenger'):1));gold=Math.round(gold*(1+.05*lvl('ascGold')));if(standardBattle()&&!boss)gold=Math.round(gold*pacing().loot);save.coins+=gold;earned+=gold;let ceiling=maxHP()*(1+.03*lvl('overheal'));p.hp=Math.min(ceiling,p.hp+(3*lvl('vamp')*(1+.05*lvl('ascHeal'))+(source==='muda'?lvl('mudaLeech'):0)+(boss?maxHP()*.03*lvl('bossFinish'):0))*(plagueUntil>clock?.05:1)*Math.max(.16,1-wave*.012)*(boss?1:.65));queueSave();if(particles.length<105)particles.push({x:e.x,y:e.y-85,vx:0,vy:-35,t:.8,col:'#ffe083',text:'+'+gold+' ◆'});burst(e.x,e.y-35,'#e8c678',8);if(killSoundClock<=0){sound(250,450,.12,.06);killSoundClock=.12}}}
 function enemyShot(e,a,v,dmg,t=3,slow=false){if(enemyShotCount>=Math.min(170,80+activeCap()))return;enemyShotCount++;v*=1.28*(standardBattle()?pacing().speed:1)*(waveRule(wave)===3?1.20:1);shots.push({x:e.x,y:e.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t,enemy:true,dmg,kind:e.kind,slow,paint:e.kind==='healer'?5:inkElement(e.kind,e.wildAttack||e.raidAttack||e.attackRole||kinds[e.kind]?.role,slow)})}
 function segmentDistance(px,py,x,y,tx,ty){let dx=tx-x,dy=ty-y,k=clamp(((px-x)*dx+(py-y)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(px-x-k*dx,py-y-k*dy)}
 function impactTime(px,py,x,y,tx,ty,r){let dx=tx-x,dy=ty-y,ox=x-px,oy=y-py,a=dx*dx+dy*dy,c=ox*ox+oy*oy-r*r;if(c<=0)return 0;if(a<1e-10)return Infinity;let b=ox*dx+oy*dy,disc=b*b-a*c;if(disc<0)return Infinity;let t=(-b-Math.sqrt(disc))/a;return t>=0&&t<=1?t:Infinity}
-function knifeHits(b,bx,by){if(!b.reflected&&lvl('bladeHarvest')){let r=12+4*lvl('bladeHarvest');for(let m of mines)if(!m.done&&segmentDistance(m.x,m.y,bx,by,b.x,b.y)<r){m.done=true;burst(m.x,m.y-15,'#a6d9ea',5)}mines=mines.filter(m=>!m.done)}let hits=[];for(let e of foes){if(e.hp<=0||b.hitIds?.has(e))continue;let t=impactTime(e.x,e.y,bx,by,b.x,b.y,20*kinds[e.kind].size);if(Number.isFinite(t))hits.push({e,t})}if(hits.length>1)hits.sort((a,b)=>a.t-b.t);for(let {e,t} of hits){if(e.hp<=0)continue;b.hitIds?.add(e);if(b.reflected){damage(e,b.dmg,'reflected');b.t=0;break}let kd=27*(1+.20*lvl('blade'))*(freeze?1+.12*lvl('freezePower'):1);kd=perkKnifeHit(b,e,kd);damage(e,kd,'knife',{b,remaining:(1-t)*Math.hypot(b.x-bx,b.y-by)});if(dead)return;if(e.hp>0){if(!bossKind(e.kind)&&Math.random()<.06*lvl('knifePin'))e.pinUntil=enemyClock+.8;if(rangedKind(e)&&Math.random()<.05*lvl('knifeDisarm'))e.disarmUntil=enemyClock+2;if(lvl('bleed')){e.bleed=3;e.bleedDps=kd*.03*lvl('bleed')}if(lvl('knifeSlow'))e.slowUntil=enemyClock+1.8}if(lvl('knifeBurst'))for(let a of foes)if(a!==e&&a.hp>0&&D(a,e)<38)damage(a,kd*.04*lvl('knifeBurst'),'splash');if(!b.ricochet&&Math.random()<.08*lvl('ricochet')){let target=foes.find(a=>a.hp>0&&a!==e&&!b.hitIds.has(a)&&D(a,e)<160);if(target){let aa=Math.atan2(target.y-e.y,target.x-e.x),v=Math.hypot(b.vx,b.vy);shots.push(bounceBlade({x:e.x,y:e.y,vx:Math.cos(aa)*v,vy:Math.sin(aa)*v,t:.55,enemy:false,pierce:0,hitIds:new Set(b.hitIds),ricochet:true,recalled:true},b,e,target))}}if(impactClock<=0){bladeSound(true);impactClock=.055}burst(bx+(b.x-bx)*t,by+(b.y-by)*t-clamp(.53*inkMeasure(e.kind)*actorDepth(e.y),38,118),'#d7eaff',4);if(b.pierce>0)b.pierce--;else{if(!b.recalled&&Math.random()<.05*lvl('knifeRecall')){returnBlade(b);b.recalled=true;b.vx=-b.vx;b.vy=-b.vy;b.t=.7}else b.t=0;break}}}
+function knifeHits(b,bx,by){if(!b.reflected&&lvl('bladeHarvest')){let r=12+4*lvl('bladeHarvest');for(let m of mines)if(!m.done&&segmentDistance(m.x,m.y,bx,by,b.x,b.y)<r){m.done=true;burst(m.x,m.y-15,'#a6d9ea',5)}mines=mines.filter(m=>!m.done)}let hits=[];for(let e of foes){if(e.hp<=0||b.hitIds?.has(e))continue;let t=impactTime(e.x,e.y,bx,by,b.x,b.y,20*kinds[e.kind].size);if(Number.isFinite(t))hits.push({e,t})}if(hits.length>1)hits.sort((a,b)=>a.t-b.t);for(let {e,t} of hits){if(e.hp<=0)continue;b.hitIds?.add(e);if(b.reflected){damage(e,b.dmg,'reflected');b.t=0;break}let kd=27*(1+.20*lvl('blade'))*(b.steel?.cold?1+.12*lvl('freezePower'):1);kd=perkKnifeHit(b,e,kd);damage(e,kd,'knife',{b,remaining:(1-t)*Math.hypot(b.x-bx,b.y-by)});if(dead)return;if(e.hp>0){if(!bossKind(e.kind)&&Math.random()<.06*lvl('knifePin'))e.pinUntil=enemyClock+.8;if(rangedKind(e)&&Math.random()<.05*lvl('knifeDisarm'))e.disarmUntil=enemyClock+2;if(lvl('bleed')){e.bleed=3;e.bleedDps=kd*.03*lvl('bleed')}if(lvl('knifeSlow'))e.slowUntil=Math.max(e.slowUntil||0,enemyClock+1.8)}if(lvl('knifeBurst'))for(let a of foes)if(a!==e&&a.hp>0&&D(a,e)<38)damage(a,kd*.04*lvl('knifeBurst'),'splash');if(!b.ricochet&&Math.random()<.08*lvl('ricochet')){let target=foes.find(a=>a.hp>0&&a!==e&&!b.hitIds.has(a)&&D(a,e)<160);if(target){let aa=Math.atan2(target.y-e.y,target.x-e.x),v=Math.hypot(b.vx,b.vy);shots.push(bounceBlade({x:e.x,y:e.y,vx:Math.cos(aa)*v,vy:Math.sin(aa)*v,t:.55,enemy:false,pierce:0,hitIds:new Set(b.hitIds),ricochet:true,recalled:true},b,e,target))}}if(impactClock<=0){bladeSound(true);impactClock=.055}burst(bx+(b.x-bx)*t,by+(b.y-by)*t-clamp(.53*inkMeasure(e.kind)*actorDepth(e.y),38,118),'#d7eaff',4);if(b.pierce>0)b.pierce--;else{if(!b.recalled&&Math.random()<.05*lvl('knifeRecall')){returnBlade(b);b.recalled=true;b.vx=-b.vx;b.vy=-b.vy;b.t=.7}else b.t=0;break}}}
 const medicRoles=new Set(['heal','repair','warder','wardPulse','puppetTether']);
 function combatMedic(e){
  const k=kinds[e.kind];
@@ -5268,7 +5292,12 @@ function update(dt){if(dead||!Number.isFinite(dt)||dt<=0){jotSilence();return;}i
  phaseAge+=dt;ring=phaseAge;
  // The visual ring lasts 1.32s. Let the audio clock play the entire release.
  if(phaseAge>=returnDuration){phase='idle';phaseAge=0;ring=-1}
-}tickRaid(dt);if(dead)return;if(freeze>0){phaseAge+=dt;if(!lvl('godTime'))freeze=Math.max(0,freeze-dt*(Math.hypot(p.vx,p.vy)<15?1-.025*lvl('chronoLong'):1));if(!freeze)resumeTime()}else{cd=Math.max(0,cd-dt);enemyFoot-=dt;enemyShotCount=0;for(let b of shots)if(b.enemy&&b.t>0)enemyShotCount++;attackGate=Math.max(0,attackGate-dt);tickMines(dt);tickZones(dt);wildTickHazards(dt);if(dead)return;hordeFrame=(hordeFrame+1)%1000000;let stepBudget=0,meleeWind=0,rangedWind=0;for(let e of foes)if(e.hp>0&&e.wind>0){if(rangedKind(e))rangedWind++;else meleeWind++}for(let e of foes){if(e.hp<=0||kinds[e.kind].raid||e.kind==='jotaro')continue;if(hordeReserve(e,dt))continue;if(kinds[e.kind].wild){wildBrain(e,dt);if(dead)return;continue}championTick(e);if(e.slowUntil<=enemyClock)e.pkSlowFactor=1;if(e.bleed>0){let step=Math.min(dt,e.bleed);e.bleed-=step;damage(e,e.bleedDps*step,'bleed');if(e.hp<=0)continue}if(foes.length<45&&Math.abs(e.x-p.x)>650&&(e.x<cam-90||e.x>cam+W+90)){e.offscreenAge=(e.offscreenAge||0)+dt;if(e.offscreenAge>2){e.x=spawnNear(e.serial);e.wind=0;e.cd=Math.max(e.cd,.7);e.blend=0;e.offscreenAge=0}}else e.offscreenAge=0;let x=p.x-e.x,y=p.y-e.y,d=Math.hypot(x,y)||.001,kind=kinds[e.kind],role=kind.role,stage=kind.boss?(e.hp/e.max<.28?3:e.hp/e.max<.62?2:1):1,ranged=rangedKind(e),range=roleRange(role,kind);e.cd-=dt;enemyThink(e,dt,ranged,range);let crowdReserve=foes.length>42&&!kind.boss&&((e.serial+Math.floor(enemyClock/1.5))%7===6)&&!e.wind;
+}tickRaid(dt);if(dead)return;
+let shotStep=freeze>0?0:dt;
+if(freeze>0){phaseAge+=dt;if(!lvl('godTime')){
+ const rate=Math.hypot(p.vx,p.vy)<15?1-.025*lvl('chronoLong'):1;
+ shotStep=Math.max(0,dt-freeze/rate);freeze=Math.max(0,freeze-dt*rate)
+}if(!freeze)resumeTime()}else{cd=Math.max(0,cd-dt);enemyFoot-=dt;enemyShotCount=0;for(let b of shots)if(b.enemy&&b.t>0)enemyShotCount++;attackGate=Math.max(0,attackGate-dt);tickMines(dt);tickZones(dt);wildTickHazards(dt);if(dead)return;hordeFrame=(hordeFrame+1)%1000000;let stepBudget=0,meleeWind=0,rangedWind=0;for(let e of foes)if(e.hp>0&&e.wind>0){if(rangedKind(e))rangedWind++;else meleeWind++}for(let e of foes){if(e.hp<=0||kinds[e.kind].raid||e.kind==='jotaro')continue;if(hordeReserve(e,dt))continue;if(kinds[e.kind].wild){wildBrain(e,dt);if(dead)return;continue}championTick(e);if(e.slowUntil<=enemyClock)e.pkSlowFactor=1;if(e.bleed>0){let step=Math.min(dt,e.bleed);e.bleed-=step;damage(e,e.bleedDps*step,'bleed');if(e.hp<=0)continue}if(foes.length<45&&Math.abs(e.x-p.x)>650&&(e.x<cam-90||e.x>cam+W+90)){e.offscreenAge=(e.offscreenAge||0)+dt;if(e.offscreenAge>2){e.x=spawnNear(e.serial);e.wind=0;e.cd=Math.max(e.cd,.7);e.blend=0;e.offscreenAge=0}}else e.offscreenAge=0;let x=p.x-e.x,y=p.y-e.y,d=Math.hypot(x,y)||.001,kind=kinds[e.kind],role=kind.role,stage=kind.boss?(e.hp/e.max<.28?3:e.hp/e.max<.62?2:1):1,ranged=rangedKind(e),range=roleRange(role,kind);e.cd-=dt;enemyThink(e,dt,ranged,range);let crowdReserve=foes.length>42&&!kind.boss&&((e.serial+Math.floor(enemyClock/1.5))%7===6)&&!e.wind;
 if(kind.boss&&stage>(e.stage||1)){e.stage=stage;healToBase(maxHP()*.02*lvl('bossSurvival'));burst(e.x,e.y-65,kind.color,12);sound(145,55,.3,.16);e.phaseBurst=true;if(e.wind>0)e.wind=Math.max(e.wind,.8+.15*lvl('bossBreak'));else e.cd=Math.min(e.cd,.35)}
 if(e.wind>0){e.aiVX=e.aiVY=0;e.wind-=dt;e.blend=Math.max(0,e.blend-dt*9);if(e.wind<=0){e.wind=0;npcRelease(e);e.cd=.76*kind.interval*(standardBattle()?pacing().rest:1)/Math.min(3.25,1.40+wave*.042)/(1+(stage-1)*.62);let power=1.30*kind.dmg*(waveRule(wave)===4?1+.18*(standardBattle()?pacing().mod:1):1)*(1+(wave-1)*.085)*(1.60+Math.min(.95,wave*.012)+(kind.boss?.45:0))*(1.04+Math.min(.30,(wave-1)*.0045)+(kind.boss?.10:0))*(e.disarmUntil>enemyClock&&ranged?.55:1)*(1+Math.min(.24,(wave-1)*.0035))*(kind.boss?bossDamageScale():1)*championOut(e),a=Math.atan2(y,x),tx=e.targetX??p.x,ty=e.targetY??p.y,aim=Math.atan2(ty-e.y,tx-e.x);if(ranged)e.disarmUntil=0;if(e.phaseBurst){e.phaseBurst=false;let n=stage===3?14:10;for(let z=0;z<n;z++)enemyShot(e,z*TAU/n+aim,235,power*.75,2.6)}else if(legionRoles.has(activeRole(e))){let ar=activeRole(e);legionAttack(e,ar,power,roleRange(ar,kind),tx,ty,aim)}else if(kind.elite){eliteAttack(e,role,power,range,tx,ty,aim)}else if(basicMove(e,power,range,tx,ty,aim)){}else if(e.kind==='healer'||role==='heal'){let ally=supportTarget(e);if(ally){healEnemy(ally,ally.max*(kind.boss?.065:.045),e);burst(ally.x,ally.y-60,'#7ae7a0',9)}else{enemyShot(e,aim,220,power*.85,3);burst(e.x,e.y-55,'#7ae7a0',5)}}else if(e.kind==='bomber'||role==='blast'){if(d<range+32)hurt(power,false,true);burst(e.x,e.y-25,'#ff934d',16)}else if(ranged){let n=kind.boss?5+stage*2:role==='fan'?5:kind.clan===0?3:['mage','frost'].includes(e.kind)||role==='slow'?3:1;for(let i=0;i<n;i++)enemyShot(e,aim+(i-(n-1)/2)*.24,e.kind==='sniper'||role==='shot'?340:190,power,4,e.kind==='frost'||role==='slow')}else if(d<range+25)hurt(power);if(kind.clan===2)e.passSide=-(e.passSide??e.flankSide??1);championAfterAttack(e);if(dead)return}continue}
 if(!crowdReserve&&(d<=range||((role==='heal'||role==='repair'||role==='wardPulse'||e.kind==='healer')&&supportTarget(e)))&&e.cd<=0&&e.dodgeLeft<=0&&attackGate<=0&&(kind.boss||(ranged?rangedWind<formationLimit(true):meleeWind<formationLimit(false)))){let [tx,ty]=aimAt(e,range,ranged);e.targetX=tx;e.targetY=ty;attackGate=standardBattle()?pacing().spacing:.018;if(kind.boss){let seq=bossSequence(e,stage);e.attackRole=seq[(stage-1+(e.attacks++%2))%3]}else if(kind.oath!=null){let turn=e.attacks++%3;e.attackRole=turn===0?kind.role:turn===1?kind.secondary:kind.tertiary}else if(kind.city!=null)e.attackRole=e.attacks++%2?kind.secondary:kind.role;else if(kind.legion)e.attackRole=kind.secondary&&e.attacks++%3===2?kind.secondary:kind.role;if(ranged)rangedWind++;else meleeWind++;e.wind=kind.elite?({beam:.85,mine:.82,quake:.78,pull:.72,charge:.48,volley:.5,scatter:.64,hex:.58,blade:.45,drain:.42,warder:.52,flank:.38}[role]||.5):bossKind(e.kind)?.68:e.kind==='tank'?.5:e.kind==='sniper'?.8:.27;e.wind=Math.max(.24,e.wind*(waveRule(wave)===8?.84:1)*(kind.boss?.91:.86));if(legionRoles.has(activeRole(e)))e.wind=Math.max(e.wind,kind.boss?.66:.43);if(e.phaseBurst)e.wind=Math.max(e.wind,.8+.15*lvl('bossBreak'));if(standardBattle())e.wind+=pacing().wind;e.poseSpan=e.wind;if(Math.abs(x)>2)e.face=Math.sign(x);continue}
@@ -5280,7 +5309,7 @@ if(crowdReserve){let side=e.serial%2?1:-1,offset=220+((e.serial*47)%360),tx=clam
 // steer away from walls and crowd; smooth velocity to avoid animation jitter
 if((e.x<45&&vx<0)||(e.x>WORLD-45&&vx>0))vx=0;if((e.y<Math.min(394,Math.max(189,150*kind.size+48))&&vy<0)||(e.y>409&&vy>0))vy=0;let steer=1-Math.exp(-dt*12);e.aiVX=(e.aiVX||0)+(vx-(e.aiVX||0))*steer;e.aiVY=(e.aiVY||0)+(vy-(e.aiVY||0))*steer;vx=e.aiVX;vy=e.aiVY;let len=Math.hypot(vx,vy);if(len>.03){let speed=kind.speed*56*(standardBattle()?pacing().speed:1)*(waveRule(wave)===2?1+.16*(standardBattle()?pacing().mod:1):1)*(1+Math.min(1.35,(wave-1)*.05))*tacticalSpeed*(e.pinUntil>enemyClock?0:1)*(e.slowUntil>enemyClock?Math.min(1-.04*lvl('knifeSlow'),e.pkSlowFactor||1):1)*championMobility(e)*(role==='rush'&&e.cd<.35?1.4:1),ox=e.x,oy=e.y;e.x=clamp(e.x+vx/Math.max(1,len)*speed*dt,25,WORLD-25);e.y=clamp(e.y+vy/Math.max(1,len)*speed*dt,Math.min(390,Math.max(184,150*kind.size+44)),414);let moved=Math.hypot(e.x-ox,e.y-oy),oldStep=e.step;stepActor(e,e.x-ox,e.y-oy,dt);e.blend=clamp(e.blend+(moved>.05?dt*5:-dt*8),0,1);if(moved>.05&&Math.floor(oldStep/Math.PI)!==Math.floor(e.step/Math.PI)&&d<300&&stepBudget<1){stepSound(true,(e.x-p.x)/260,d,kind.size>1.3);stepBudget++}}else e.blend=Math.max(0,e.blend-dt*6);if(Math.abs(x)>5)e.face=Math.sign(x)
 }separationClock+=dt;if(separationClock>=1/(foes.length>140?12:foes.length>60?18:24)){let pass=Math.min(foes.length>60?3.5:2,separationClock*60);separationClock=0;hordeSeparation++;separateActors(pass)}}
-for(let volley=shots,iShot=0,limit=volley.length;iShot<limit;iShot++){let b=volley[iShot];if(freeze&&b.enemy)continue;if(b.t<=0)continue;if(b.returnAt&&b.t<=b.returnAt){b.returnAt=0;b.vx=-b.vx;b.vy=-b.vy}if(b.enemy&&b.wildSplit&&b.t<=1.4){b.wildSplit=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])wildShot(b,a+q,220,b.dmg*.55,1.3,{poison:b.wildPoison})}if(b.splitAt&&b.t<=b.splitAt){b.splitAt=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])enemyShot(b,a+q,240,b.dmg*.7,1.6)}let bx=b.x,by=b.y,travel=Math.min(b.cast===fresh?flight:dt,b.t);b.x+=b.vx*travel;b.y+=b.vy*travel;b.t-=travel;if(b.enemy){if(segmentDistance(p.x,p.y,bx,by,b.x,b.y)<19){b.t=0;if(hurt(b.dmg,true)){if(b.slow)playerSlow=Math.max(playerSlow,2.2*(1-.04*lvl('resilience')));wildShotHit(b)}if(dead)return}}else{b.travelled=(b.travelled||0)+Math.hypot(b.x-bx,b.y-by);perkKnifeCross(b,bx,by);knifeHits(b,bx,by);if(dead)return}}let nShots=0;
+if(!freeze&&shotStep>1e-10)for(let volley=shots,iShot=0,limit=volley.length;iShot<limit;iShot++){let b=volley[iShot];if(b.t<=0)continue;if(b.returnAt&&b.t<=b.returnAt){b.returnAt=0;b.vx=-b.vx;b.vy=-b.vy}if(b.enemy&&b.wildSplit&&b.t<=1.4){b.wildSplit=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])wildShot(b,a+q,220,b.dmg*.55,1.3,{poison:b.wildPoison})}if(b.splitAt&&b.t<=b.splitAt){b.splitAt=0;let a=Math.atan2(b.vy,b.vx);for(let q of [-.42,.42])enemyShot(b,a+q,240,b.dmg*.7,1.6)}let bx=b.x,by=b.y,travel=Math.min(b.cast===fresh?flight:dt,b.t,shotStep);if(travel<=0)continue;b.x+=b.vx*travel;b.y+=b.vy*travel;b.t-=travel;if(b.enemy){if(segmentDistance(p.x,p.y,bx,by,b.x,b.y)<19){b.t=0;if(hurt(b.dmg,true)){if(b.slow)playerSlow=Math.max(playerSlow,2.2*(1-.04*lvl('resilience')));wildShotHit(b)}if(dead)return}}else{b.travelled=(b.travelled||0)+Math.hypot(b.x-bx,b.y-by);perkKnifeCross(b,bx,by);knifeHits(b,bx,by);if(dead)return}}let nShots=0;
  for(const b of shots)if(b.t>0&&b.x>-30&&b.x<WORLD+30&&b.y>140&&b.y<H+30)shots[nShots++]=b;
  shots.length=nShots;perkMissCheck();ac=0;if(heldAttack&&atk<=0)attack();if(atk>0){if(!heldAttack&&!mudaOpening&&elapsed>=tapThrough)endBarrage();hit-=dt;if(atk>0&&(heldAttack||mudaOpening)&&hit<=1e-8){if(lvl('mudaParry')){let n=lvl('mudaParry')-(pk.mudaParried||0);if(n>0)for(let b of shots)if(n>0&&b.enemy&&b.t>0&&D(p,b)<65&&(b.x-p.x)*p.face>=-8){b.t=0;n--;pk.mudaParried=(pk.mudaParried||0)+1}}let twPeriod=.13/(1+.10*lvl('rush')+.05*lvl('frenzy')+(elapsed-pk.mudaStart>1.5?.05*lvl('mudaSpeed'):0));if(mudaOpening&&nextMudaAt<=elapsed-dt+1e-8)hit=0;
  hit+=twPeriod;nextMudaAt=elapsed+hit;tapThrough=elapsed+Math.min(.11,twPeriod);twStrike(twPeriod);
@@ -6276,7 +6305,7 @@ function steelPose(t,side,aim,walking=false,wind=null){
  const focus=walking?bladeSight:null;
  const reach=bladeSmooth(.104,.15,t)*(1-bladeSmooth(.312,.574,t));
  const close=(focus?.near||0)*reach,tight=(focus?.tight||0)*reach;
- const aimTilt=(focus?clamp(.65*focus.pitch,-.39,.93):clamp(pitch*.32,-.32,.42))*reach;
+ const aimTilt=clamp(.61+(focus?.pitch??pitch)*.28,.22,.93)*reach;
  let hipTop=176.5-(sink*(1-.38*w)+w*2.35+4.4*bob)/bodyScale;
  const gaitTwist=strideCurve(stepKeys.hips,dioGait.phase)*w;
  hipTop+=(176.5-5*w-bob*(6+4*dioGait.load)-hipTop)*join;
@@ -6296,7 +6325,8 @@ function steelPose(t,side,aim,walking=false,wind=null){
  const ex=nx+l1*Math.cos(u),ey=ny+l1*Math.sin(u);
  const wx=ex+l2*Math.cos(v),wy=ey+l2*Math.sin(v);
  const snap=bladeSmooth(.120,.141,t)*(1-bladeSmooth(.141,.15,t));
- const palm=(rot3-5.8*snap)*bladeRad+aimTilt*1.24;
+ const windPalm=(rot3-5.8*snap)*bladeRad+aimTilt*1.24;
+ const palm=windPalm+(clamp(pitch,-1.23,1.23)-windPalm)*bladeSmooth(.117,.15,t)*(1-bladeSmooth(.151,.24,t));
  const hx=wx+10.5*Math.cos(palm),hy=wy+10.5*Math.sin(palm);
  const ay=-39-twist*4;
  const fx=x+farX*co-ay*sn,fy=y+farX*sn+ay*co;
@@ -6703,8 +6733,8 @@ function glint(q,x,y,h,cold){
 function bladeSlot(P,pos,tier=0){
  const unfurl=bladeSmooth(.026+.009*(pos+1),.072+.009*(pos+1),P.t);
  const pitch=(.087+.329*P.fan)*pos*(.61+.39*unfurl);
- const sideways=(1.15+2.55*P.fan)*pos*(.81+.19*unfurl);
- const theta=P.palm+pitch;
+ const sideways=((1.15+2.55*P.fan)*(.81+.19*unfurl)+6.8*bladeSmooth(.12,castFire,P.t))*pos;
+ const theta=P.palm+pitch*(1-bladeSmooth(.111,castFire,P.t));
  const shift=1.6-1.6*Math.abs(pos)-tier*.8;
  return {x:P.hx+shift*Math.cos(P.palm)-sideways*Math.sin(P.palm),
  y:P.hy+shift*Math.sin(P.palm)+sideways*Math.cos(P.palm),angle:theta}
@@ -6730,110 +6760,54 @@ function fanInHand(P,count,cold){
 }
 // Store both coordinates in the ground plane and the original grip projection. A knife
 // continues from that exact position even if the user teleports immediately after release.
-function bladeDeparture(b,P,px,py,scale,dist,height,pos,cold,back=false){
- const spot=back?{x:P.tx,y:P.ty,angle:Math.PI}:bladeSlot(P,pos);
- const co=Math.cos(spot.angle),sn=Math.sin(spot.angle);
- const z=scale*(1-.075*Math.abs(pos));
- const speed=Math.hypot(b.vx,b.vy)||1;
- b.steel={ox:px+spot.x*P.side*scale-b.x,oy:py+spot.y*scale-b.y,
-  theta:Math.atan2(sn,co*P.side),z,depth:height,dist:clamp(dist,28,448),
-  speed,cold,side:P.side,pos,behind:back,ux:b.vx/speed,uy:b.vy/speed};
+// Every blade keeps a constant projection offset. The release pose is sampled
+// once, never again from the player or the target after a throw.
+function placeSteel(r,P,z){
+ const rear=r.behind;
+ r.ox=rear?0:clamp((P.hx*z-68)*P.side,-13,13);
+ r.oy=clamp((rear?P.ty:P.hy)*z,-124*z,-75*z);
+ r.z=.94*z
 }
-function bindBlades(start,n,aim){
+function bladeDeparture(b,P,scale,dist,height,pos,cold,back=false){
+ const speed=Math.hypot(b.vx,b.vy);
+ const r=b.steel={theta:Math.atan2(b.vy,b.vx),depth:height,dist:clamp(dist,28,448),
+  speed,cold,side:P.side,pos,behind:back};
+ placeSteel(r,P,scale)
+}
+function bindBlades(start,aim){
  const target=nearest();bladeSight=sightLine(target);
  const P=steelPose(castFire,throwFace,throwAngle,true,bladeLeadIn),z=actorDepth(p.y);
  const depth=target?clamp(.53*inkMeasure(target.kind)*actorDepth(target.y),38,118):68;
  const cold=freeze>0;
  steelOrigin={x:p.x,y:p.y,z,face:throwFace,angle:throwAngle,cold,P,nodes:steelSweep(throwFace,throwAngle,true,bladeLeadIn)};
- let k=0;
  for(let i=start;i<shots.length;i++){
   const b=shots[i];if(b.enemy||b.reflected||b.cast!==pk.knifeCast)continue;
-  const pos=b.releaseSide?2*k++/Math.max(1,n-1)-1:clamp((b.vy*Math.cos(throwAngle)-b.vx*Math.sin(throwAngle))/190,-1,1)*throwFace;
-  const rear=(b.vx*Math.cos(throwAngle)+b.vy*Math.sin(throwAngle))<0&&!b.releaseSide;
-  bladeDeparture(b,P,p.x,p.y,z,target?Math.max(28,aim.wide-aim.radius):295,depth,b.releaseSide?pos*throwFace:pos,cold,rear)
+  bladeDeparture(b,P,z,target?Math.max(28,aim.wide-aim.radius):295,depth,b.row,cold,b.back)
  }
-}
-// The simulation keeps its original swept collision segments. In the illustrated
-// projection, carry the center of mass from the fist to the enemy's torso. Keep
-// one continuous signed rotation per leg, even when the path points straight up.
-const flightCurves=new WeakMap();
-function flightCurve(b,r){
- let c=flightCurves.get(r);
- if(c&&b.vx===c.vx&&b.vy===c.vy&&c.x===r.ox&&c.y===r.oy&&c.z===r.z&&c.start===r.theta)return c;
- const theta=r.theta,dx=b.vx/r.speed,dy=b.vy/r.speed;
- const recall=!!b.recalled&&!b.ricochet&&r.backStart!==undefined;
- const zEnd=r.z*(recall?1:b.ricochet?.96:.84);
- const distance=Math.max(54,r.dist);
- const span=bladeSmooth(70,208,distance);
- const cx=r.ox+Math.cos(theta)*13*r.z,cy=r.oy+Math.sin(theta)*13*r.z;
- const ex=dx*13*zEnd,ey=dy*13*zEnd-r.depth;
- const heading=Math.atan2(dy,dx);
- const delta=Math.atan2(Math.sin(heading-theta),Math.cos(heading-theta));
- const turn=Math.abs(delta)>Math.PI-1e-7?-r.side*Math.PI:delta;
- const ax=dx*distance+ex-cx,ay=dy*distance+ey-cy;
- const elevation=recall?0:clamp(Math.atan2(dx*ay-dy*ax,dx*ax+dy*ay),-.53,.53)*bladeSmooth(35,120,distance);
- const turnLength=r.speed*(recall?.119:b.ricochet?.088:.089+.032*bladeSmooth(.49,2.4,Math.abs(delta)));
- c={vx:b.vx,vy:b.vy,start:theta,x:r.ox,y:r.oy,z:r.z,zEnd,dx,dy,distance,span,cx,cy,ex,ey,turn,turnLength,recall,elevation};
- flightCurves.set(r,c);return c
 }
 function projectBlade(b,back=0){
- const r=b.steel,travel=Math.max(0,(b.travelled||0)-(r.backStart||0));
- const s=Math.max(0,travel-back),diff=travel-s;
- const c=flightCurve(b,r),u=clamp(s/c.distance,0,1);
- const turn=bladeSmooth(0,c.turnLength,s);
- const lift=c.elevation*bladeSmooth(0,.84*c.turnLength,s)*(1-bladeSmooth(.82*c.distance,1.35*c.distance,s));
- const a=r.theta+c.turn*turn+lift;
- const z=r.z+(c.zEnd-r.z)*bladeSmooth(0,Math.min(c.distance,112),s);
- // Smooth into horizontal travel at the far end. Short shots retain a larger
- // fraction of velocity early, reducing the last-frame jump on contact.
- const soft=u*u*(3-2*u);
- const mix=u+(.3+.70*c.span)*(soft-u);
- const spread=c.recall?r.side*13.4*Math.sin(turn*Math.PI):r.pos*r.side*(1-Math.exp(-s/19))*(1-u)*5.5;
- const loft=c.recall?0:16.5*c.span*Math.sin(Math.PI*u)*(1-u);
- const thrust=c.recall?0:Math.min(16,.064*c.distance)*c.span*(1-Math.exp(-s/11))*(1-u)**2;
- const x=b.x+c.dx*(thrust-diff)-c.dy*spread+c.cx+(c.ex-c.cx)*mix-13*z*Math.cos(a);
- const y=b.y+c.dy*(thrust-diff)+c.dx*spread+c.cy+(c.ey-c.cy)*mix-loft-13*z*Math.sin(a);
- return {x,y,a,z}
+ const r=b.steel,length=Math.max(0,(b.travelled||0)-(r.backStart||0));
+ const t=Math.min(length,Math.max(0,back))/r.speed;
+ return {x:b.x+r.ox-b.vx*t,y:b.y+r.oy-b.vy*t,a:Math.atan2(b.vy,b.vx),z:r.z}
 }
-// Draw crossed strips along previously evaluated positions. Width falls off
-// continuously towards the oldest sample, including the arc of the recall.
 function knifeWake(b,pt,travel,cold,cheap){
- const n=cheap?2:6,span=Math.min(travel,cheap?36:68);
- if(span<3)return;
- const x=[],y=[],tx=[],ty=[],edge=[],k=bladeSmooth(0,23,span);
- for(let i=0;i<=n;i++){
-  const u=i/n,v=i?projectBlade(b,span*u):pt;
-  x.push(v.x+2.6*v.z*Math.cos(v.a));y.push(v.y+2.6*v.z*Math.sin(v.a));
-  edge.push((1-u)*(.64+.63*Math.sin(u*Math.PI))*k)
- }
- for(let i=0;i<=n;i++){
-  const j=Math.min(i+1,n),m=Math.max(0,i-1),dx=x[m]-x[j],dy=y[m]-y[j],len=Math.hypot(dx,dy)||1;
-  tx.push(-dy/len);ty.push(dx/len)
- }
- function strip(col,h,d){
-  g.beginPath();g.fillStyle=col;
-  for(let i=0;i<=n;i++){
-   const k=d+h*edge[i];g.lineTo(x[i]+tx[i]*k,y[i]+ty[i]*k)
-  }
-  for(let i=n;i>=0;i--){
-   const k=d-h*edge[i];g.lineTo(x[i]+tx[i]*k,y[i]+ty[i]*k)
-  }
-  g.closePath();g.fill()
- }
- strip(cold?'#54caf34f':'#9a96f03c',3.3,0);
- strip(cold?'#c2fffea5':'#fff4bf9e',1.14,-.35);
- if(!cheap)strip(cold?'#a2edff81':'#d9deff75',.64,-3.15)
+ const span=Math.min(travel,cheap?27:46);
+ if(span<2)return;
+ const from=projectBlade(b,span);
+ steelRay(g,pt.x,pt.y,from.x,from.y,1.9,cold?'#57ceff73':'#c6acff4b');
+ steelRay(g,pt.x,pt.y,from.x,from.y,.7,cold?'#c2fffecc':'#fff4bfaa')
 }
 function renderKnife(b,cheap=false){
  const r=b.steel,V=b.travelled||0;
  const pt=r?projectBlade(b):{x:b.x,y:b.y-61,a:Math.atan2(b.vy,b.vx),z:.76};
  const {x,y,a,z}=pt,cold=r?.cold||false,dist=Math.max(0,V-(r?.backStart||0));
  g.save();g.globalAlpha*=Math.min(1,b.t*12);
- if(r)knifeWake(b,pt,dist,cold,cheap);
+ if(r){
+  if(!freeze&&!b.displayHold)knifeWake(b,pt,Math.min(dist,V-(r.trailFrom||0)),cold,cheap);
+  else if(!cheap){g.save();g.globalAlpha*=.28;g.drawImage(energyGlow('#62d8ff'),x-19,y-17,38,34);g.restore()}
+ }
  else steelRay(g,x,y,x-30*Math.cos(a),y-30*Math.sin(a),1.6,'#ddedff7a');
- const phase=dist*.036+(r?.pos||0)*1.6;
- const width=.87+.13*bladeSmooth(0,24,dist)-.096*Math.sin(phase)**2*bladeSmooth(0,24,dist);
- g.translate(x,y);g.rotate(a);g.scale(z,z*width*(r?.side??1));
+ g.translate(x,y);g.rotate(a);g.scale(z,z*(r?.side??1));
  g.drawImage(bladeTexture(cold),-9,-7,44,14);
  if(!cheap){
   const u=(dist+34*(r?.pos||0)+360)%172/172;
@@ -6873,15 +6847,13 @@ function refineLaunch(cast,portion){
  }
  for(const b of shots){
   const r=b.steel;if(!r||b.cast!==cast)continue;
-  const slot=r.behind?{x:P.tx,y:P.ty,angle:Math.PI}:bladeSlot(P,r.pos);
-  const turn=Math.atan2(Math.sin(slot.angle),Math.cos(slot.angle)*P.side)-r.theta;
-  r.theta+=portion*Math.atan2(Math.sin(turn),Math.cos(turn));
-  r.ox+=portion*(p.x+slot.x*throwFace*z-b.x-r.ox);
-  r.oy+=portion*(p.y+slot.y*z-b.y-r.oy);
-  r.z+=portion*(z*(1-.075*Math.abs(r.pos))-r.z)
+  const beforeX=r.ox,beforeY=r.oy,beforeSize=r.z;
+  placeSteel(r,P,z);
+  r.ox=beforeX+portion*(r.ox-beforeX);
+  r.oy=beforeY+portion*(r.oy-beforeY);
+  r.z=beforeSize+portion*(r.z-beforeSize)
  }
 }
-
 
 // Historic shoulder poses supply the exact blade-tip curves for the three wind
 // streaks. The long arc is behind the figure, so it cannot wash out the face.
@@ -6895,7 +6867,7 @@ function steelSweep(side,aim,moving,wind){
  return nodes
 }
 function steelArc(t,side,aim,moving,wind,frost,alpha,origin){
- const vel=bladeSmooth(.099,.143,t)*(1-bladeSmooth(.151,.236,t));
+ const vel=.36*bladeSmooth(.099,.138,t)*(1-bladeSmooth(.138,castFire,t));
  if(vel<.003)return;
  const cool=frost?'#8aefff':'#ffe49e',sub=frost?'#5268c7':'#9a4280';
  const tint=frost?'#d9ffff':'#ffffe1';
@@ -6917,7 +6889,7 @@ function steelArc(t,side,aim,moving,wind,frost,alpha,origin){
    const length=31-2*Math.abs(k),arc=Math.sin(Math.PI*u);
    const px=s.x+length*Math.cos(s.angle),py=s.y+length*Math.sin(s.angle);
    const width=(.06+1.91*arc**.72)*(k===0?1.07:.64);
-   curve.push([px,py-arc*(12-k*3.1),width])
+   curve.push([px,py,width])
   }
   function stroke(d,z,c,intensity){
    g.beginPath();g.globalAlpha=fade*intensity;g.fillStyle=c;
@@ -7639,10 +7611,10 @@ function drawReel(){
   }
   q.restore();
   if(t>=castFire){
-   const f=t-castFire,launch=steelPose(castFire,1,0);
+   const f=cold?0:t-castFire,launch=steelPose(castFire,1,0);
    for(let j=-1;j<2;j++){
-    const b={x:x+20,y,vx:370*Math.cos(.1*j),vy:370*Math.sin(.1*j),t:2.4-f,travelled:f*370};
-    bladeDeparture(b,launch,x,y,1,330,72,j,cold);
+    const b={x:x+68,y:y+11*j,vx:370,vy:0,t:2.4-f,travelled:f*370,displayHold:cold};
+    bladeDeparture(b,launch,1,330,72,j,cold);
     b.x+=b.vx*f;b.y+=b.vy*f;
     renderKnife(b)
    }

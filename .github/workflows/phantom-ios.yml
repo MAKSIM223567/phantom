@@ -3,13 +3,16 @@ on:
   push:
     branches: [ios-5.6.22, main]
     paths:
-      - 'ios/build.sh'
+      - 'ios/**'
+      - '.github/workflows/phantom-ios.yml'
+      - 'index.html'
+      - '!ios/README.md'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
